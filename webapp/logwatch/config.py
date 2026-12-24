@@ -1,0 +1,20 @@
+"""Configuration lue depuis les variables d'environnement (jamais de secret dans le code)."""
+import os
+
+
+class Config:
+    SECRET_KEY = os.environ.get("FLASK_SECRET_KEY", "")
+    MAX_UPLOAD_SIZE_MB = int(os.environ.get("MAX_UPLOAD_SIZE_MB", "50"))
+    MAX_CONTENT_LENGTH = MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
+
+    REDIS_HOST = os.environ.get("REDIS_HOST", "redis")
+    REDIS_PORT = int(os.environ.get("REDIS_PORT", "6379"))
+    REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
+
+    ELASTICSEARCH_HOST = os.environ.get("ELASTICSEARCH_HOST", "http://elasticsearch:9200")
+
+    MONGO_HOST = os.environ.get("MONGO_HOST", "mongodb")
+    MONGO_PORT = int(os.environ.get("MONGO_PORT", "27017"))
+    MONGO_USER = os.environ.get("MONGO_USER", "")
+    MONGO_PASSWORD = os.environ.get("MONGO_PASSWORD", "")
