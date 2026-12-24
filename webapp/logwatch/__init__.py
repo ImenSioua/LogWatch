@@ -1,0 +1,71 @@
+"""LogWatch - application factory (LW-39, LW-40, LW-65)."""
+import logging
+import re
+import uuid
+
+from flask import Flask, g, jsonify, request
+from flask_wtf.csrf import CSRFProtect
+
+from .clients import check_all
+from .config import Config
+from .logging_config import setup_logging
+
+TRACE_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+csrf = CSRFProtect()
+
+
+def create_app(test_config=None, run_startup_checks=True):
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    if test_config:
+        app.config.update(test_config)
+
+    setup_logging(app.config["LOG_LEVEL"])
+    log = logging.getLogger("logwatch")
+    csrf.init_app(app)
+
+    @app.before_request
+    def start_trace():
+        incoming = request.headers.get("X-Trace-Id", "")
+        g.trace_id = incoming if TRACE_RE.match(incoming) else str(uuid.uuid4())
+
+    @app.after_request
+    def end_trace(response):
+        response.headers["X-Trace-Id"] = g.get("trace_id", "-")
+        return response
+
+    @app.get("/")
+    def index():
+        return "Hello LogWatch !"
+
+    @app.get("/health")
+    def health():
+        return jsonify({"status": "ok", "service": "webapp"})
+
+    @app.errorhandler(404)
+    def not_found(_e):
+        return jsonify({"error": "not_found", "message": "Ressource introuvable"}), 404
+
+    @app.errorhandler(405)
+    def not_allowed(_e):
+        return jsonify({"error": "method_not_allowed", "message": "Methode non autorisee"}), 405
+
+    @app.errorhandler(413)
+    def too_large(_e):
+        mb = app.config["MAX_UPLOAD_SIZE_MB"]
+        return jsonify({"error": "payload_too_large",
+                        "message": f"Fichier trop volumineux (max {mb} Mo)"}), 413
+
+    @app.errorhandler(500)
+    def server_error(_e):
+        log.error("Erreur interne", exc_info=True)
+        return jsonify({"error": "internal_error", "message": "Erreur interne du serveur"}), 500
+
+    if run_startup_checks:
+        for name, res in check_all(app.config).items():
+            if res["ok"]:
+                log.info("Connexion %s OK", name, extra={"context": {"service": name, "detail": res["detail"]}})
+            else:
+                log.error("Connexion %s impossible", name,
+                          extra={"context": {"service": name, "detail": res["detail"]}})
+    return app
