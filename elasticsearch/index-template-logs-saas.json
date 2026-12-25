@@ -1,0 +1,38 @@
+{
+  "index_patterns": ["logs-saas-*"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "index.lifecycle.name": "logs-saas-policy"
+    },
+    "mappings": {
+      "properties": {
+        "@timestamp":       { "type": "date" },
+        "level":            { "type": "keyword" },
+        "service":          { "type": "keyword" },
+        "source_type":      { "type": "keyword" },
+        "host":             { "type": "keyword" },
+        "endpoint":         { "type": "keyword" },
+        "http_method":      { "type": "keyword" },
+        "status_code":      { "type": "short" },
+        "response_time_ms": { "type": "float" },
+        "message":          { "type": "text",
+                              "fields": { "raw": { "type": "keyword", "ignore_above": 512 } } },
+        "sql_query":        { "type": "text" },
+        "query_time_ms":    { "type": "float" },
+        "user_id":          { "type": "keyword" },
+        "tenant_id":        { "type": "keyword" },
+        "client_ip":        { "type": "ip" },
+        "feature":          { "type": "keyword" },
+        "cpu_percent":      { "type": "float" },
+        "memory_mb":        { "type": "float" },
+        "trace_id":         { "type": "keyword" },
+        "file_id":          { "type": "keyword" },
+        "tags":             { "type": "keyword" },
+        "ingested_at":      { "type": "date" }
+      }
+    }
+  }
+}
