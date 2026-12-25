@@ -1,0 +1,9 @@
+timestamp,level,service,message,ip,user,response_time_ms
+2026-12-25T09:00:01Z,INFO,webapp,Requete traitee avec succes,10.0.0.1,alice,120
+2026-12-25T09:00:02Z,ERROR,mongodb,Timeout de connexion,10.0.0.2,bob,3050
+2026-12-25T09:00:03Z,WARNING,redis,"Cache presque plein, nettoyage",10.0.0.3,carol,45.5
+2026-12-25T09:00:04Z,DEBUG,elasticsearch,Verification de la configuration,10.0.0.4,dave,12
+2026-12-25T09:00:05Z,CRITICAL,logstash,Pipeline arrete,10.0.0.5,erin,0
+ligne,incomplete
+pas-une-date,INFO,webapp,Date invalide,10.0.0.6,frank,100
+2026-12-25T09:00:06Z,INFO,webapp,Temps invalide,10.0.0.7,grace,abc
