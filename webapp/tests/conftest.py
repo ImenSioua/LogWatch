@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -21,7 +22,11 @@ class FakeCollection:
         for d in self.docs:
             if all(d.get(k) == v for k, v in flt.items()):
                 d.update(update["$set"])
-                return
+                return SimpleNamespace(modified_count=1)
+        return SimpleNamespace(modified_count=0)
+
+    def find(self, flt):
+        return [d for d in self.docs if all(d.get(k) == v for k, v in flt.items())]
 
     def find_one(self, flt):
         for d in self.docs:
@@ -43,8 +48,33 @@ class FakeRedis:
             raise self.fail
         self.queues.setdefault(key, []).insert(0, value)
 
+    def rpush(self, key, value):
+        self.queues.setdefault(key, []).append(value)
+
+    def brpop(self, key, timeout=0):
+        queue = self.queues.get(key) or []
+        return (key, queue.pop()) if queue else None
+
 
 def attach_fakes(app):
     app.extensions["files_collection"] = FakeCollection()
     app.extensions["redis"] = FakeRedis()
     return app.extensions["files_collection"], app.extensions["redis"]
+
+
+class FakeES:
+    """Elasticsearch en memoire : `script` donne, a chaque appel de comptage, (valides, rejetes)."""
+
+    def __init__(self, script):
+        self.script = list(script)
+        self.calls = 0
+        self.fail = None
+
+    def count(self, index, query, **kwargs):
+        if self.fail:
+            raise self.fail
+        step = min(self.calls // 2, len(self.script) - 1)
+        valid, rejected = self.script[step]
+        result = valid if index.startswith("logs-saas") else rejected
+        self.calls += 1
+        return {"count": result}
