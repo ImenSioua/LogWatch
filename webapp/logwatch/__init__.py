@@ -4,11 +4,12 @@ import re
 import uuid
 
 from flask import Flask, g, jsonify, request
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFProtect, generate_csrf
 
 from .clients import check_all
 from .config import Config
 from .logging_config import setup_logging
+from .uploads import bp as uploads_bp
 
 TRACE_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 csrf = CSRFProtect()
@@ -38,9 +39,17 @@ def create_app(test_config=None, run_startup_checks=True):
     def index():
         return "Hello LogWatch !"
 
+    @app.get("/csrf-token")
+    def csrf_token():
+        # Jeton CSRF pour les clients non navigateur (curl, Postman) : a renvoyer
+        # dans l'en-tete X-CSRFToken avec le cookie de session.
+        return jsonify({"csrf_token": generate_csrf()})
+
     @app.get("/health")
     def health():
         return jsonify({"status": "ok", "service": "webapp"})
+
+    app.register_blueprint(uploads_bp)
 
     @app.errorhandler(404)
     def not_found(_e):

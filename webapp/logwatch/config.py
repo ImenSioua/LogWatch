@@ -8,6 +8,9 @@ class Config:
     MAX_CONTENT_LENGTH = MAX_UPLOAD_SIZE_MB * 1024 * 1024
     LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
 
+    # Dossier partage avec Logstash (lecture seule cote Logstash)
+    UPLOAD_DIR = os.environ.get("UPLOAD_DIR", "/data/logs_input")
+
     REDIS_HOST = os.environ.get("REDIS_HOST", "redis")
     REDIS_PORT = int(os.environ.get("REDIS_PORT", "6379"))
     REDIS_PASSWORD = os.environ.get("REDIS_PASSWORD", "")
