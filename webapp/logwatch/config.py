@@ -21,3 +21,4 @@ class Config:
     MONGO_PORT = int(os.environ.get("MONGO_PORT", "27017"))
     MONGO_USER = os.environ.get("MONGO_USER", "")
     MONGO_PASSWORD = os.environ.get("MONGO_PASSWORD", "")
+    MONGO_DB = os.environ.get("MONGO_DB", "logwatch")
