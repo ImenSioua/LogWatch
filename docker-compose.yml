@@ -52,6 +52,7 @@ services:
       - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
       - ./data/logs:/data/logs_input:ro
       - ./logstash/config/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
+      - uploads:/data/uploads:ro
     networks:
       - elk-net
     depends_on:
@@ -101,12 +102,23 @@ services:
       timeout: 5s
       retries: 10
 
+  # Donne a l'utilisateur non-root de la webapp (uid 999) le droit d'ecrire dans le volume des uploads
+  uploads-init:
+    image: busybox:1.37
+    container_name: uploads-init
+    user: "0:0"
+    command: ["sh", "-c", "chown 999:999 /data/uploads && chmod 755 /data/uploads"]
+    volumes:
+      - uploads:/data/uploads
+    restart: "no"
+
   webapp:
     build: ./webapp
     container_name: webapp
     environment:
       - FLASK_SECRET_KEY=${FLASK_SECRET_KEY}
-      - MAX_UPLOAD_SIZE_MB=50
+      - MAX_UPLOAD_SIZE_MB=100
+      - UPLOAD_DIR=/data/uploads
       - REDIS_HOST=redis
       - REDIS_PASSWORD=${REDIS_PASSWORD}
       - ELASTICSEARCH_HOST=http://elasticsearch:9200
@@ -115,9 +127,13 @@ services:
       - MONGO_PASSWORD=${MONGO_INITDB_ROOT_PASSWORD}
     ports:
       - "8000:8000"
+    volumes:
+      - uploads:/data/uploads
     networks:
       - elk-net
     depends_on:
+      uploads-init:
+        condition: service_completed_successfully
       elasticsearch:
         condition: service_healthy
       mongodb:
@@ -139,3 +155,4 @@ volumes:
   es_data:
   mongo_data:
   redis_data:
+  uploads:
