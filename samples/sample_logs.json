@@ -1,0 +1,9 @@
+{"timestamp": "2026-12-25T10:00:01Z", "level": "INFO", "service": "webapp", "message": "Requete traitee avec succes", "ip": "10.1.0.1", "user": "alice", "response_time_ms": 120, "endpoint": "/api/v1/logs", "http_method": "GET", "status_code": 200, "trace_id": "trace-0001"}
+{"timestamp": "2026-12-25T10:00:02Z", "level": "ERROR", "service": "mongodb", "message": "Timeout de connexion", "ip": "10.1.0.2", "user": "bob", "response_time_ms": 3050.5}
+{"timestamp": "2026-12-25T10:00:03Z", "level": "CRITICAL", "service": "logstash", "message": "Pipeline arrete", "ip": "10.1.0.3", "user": "carol", "response_time_ms": 0}
+{"timestamp": "2026-12-25T10:00:04Z", "level": "DEBUG", "service": "redis", "message": "Lecture du cache", "ip": "10.1.0.4", "user": "dave"}
+{"timestamp": "2026-12-25T10:00:05Z", "level": "INFO"
+{"timestamp": "2026-12-25T10:00:06Z", "level": "INFO", "message": "Service manquant", "ip": "10.1.0.6"}
+{"timestamp": "pas-une-date", "level": "INFO", "service": "webapp", "message": "Date invalide", "ip": "10.1.0.7"}
+{"timestamp": "2026-12-25T10:00:08Z", "level": "INFO", "service": "webapp", "message": "Temps invalide", "ip": "10.1.0.8", "response_time_ms": "abc"}
+{"timestamp": "2026-12-25T10:00:09Z", "level": "INFO", "service": "webapp", "message": "IP invalide", "ip": "pas-une-ip"}
