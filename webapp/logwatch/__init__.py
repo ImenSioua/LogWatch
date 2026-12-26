@@ -9,6 +9,7 @@ from flask_wtf.csrf import CSRFProtect, generate_csrf
 from .clients import check_all
 from .config import Config
 from .logging_config import setup_logging
+from .storage import ensure_indexes, files_collection
 from .uploads import bp as uploads_bp
 
 TRACE_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
@@ -77,4 +78,10 @@ def create_app(test_config=None, run_startup_checks=True):
             else:
                 log.error("Connexion %s impossible", name,
                           extra={"context": {"service": name, "detail": res["detail"]}})
+        try:
+            with app.app_context():
+                ensure_indexes(files_collection())
+            log.info("Index MongoDB (files) OK")
+        except Exception:  # noqa: BLE001 - l'app doit demarrer meme si MongoDB est absent
+            log.error("Creation des index MongoDB impossible", exc_info=True)
     return app
