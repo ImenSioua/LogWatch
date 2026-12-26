@@ -173,8 +173,8 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      # le Worker touche /tmp/worker_alive a chaque tour de boucle (au moins toutes les 5 s)
-      test: ["CMD-SHELL", "find /tmp/worker_alive -mmin -1 | grep -q ."]
+      # le Worker touche /run/logwatch/worker_alive a chaque tour de boucle (au moins toutes les 5 s)
+      test: ["CMD-SHELL", "find /run/logwatch/worker_alive -mmin -1 | grep -q ."]
       interval: 20s
       timeout: 5s
       retries: 5
