@@ -64,6 +64,8 @@ def test_413_json():
 
 
 def test_startup_checks_ok_and_failure(monkeypatch, capsys):
+    monkeypatch.setattr("logwatch.ensure_indexes", lambda col: None)
+    monkeypatch.setattr("logwatch.files_collection", lambda: None)
     monkeypatch.setattr("logwatch.check_all", lambda cfg: {
         "redis": {"ok": True, "detail": "PONG"},
         "elasticsearch": {"ok": False, "detail": "ConnectionError"},
@@ -73,6 +75,19 @@ def test_startup_checks_ok_and_failure(monkeypatch, capsys):
     msgs = [json.loads(line)["message"] for line in capsys.readouterr().out.splitlines()]
     assert "Connexion redis OK" in msgs
     assert "Connexion elasticsearch impossible" in msgs
+    assert "Index MongoDB (files) OK" in msgs
+
+
+def test_startup_survives_mongodb_index_failure(monkeypatch, capsys):
+    monkeypatch.setattr("logwatch.check_all", lambda cfg: {})
+
+    def boom():
+        raise RuntimeError("mongo absent")
+
+    monkeypatch.setattr("logwatch.files_collection", boom)
+    create_app({"TESTING": True, "SECRET_KEY": "t"})  # ne doit pas planter
+    msgs = [json.loads(line)["message"] for line in capsys.readouterr().out.splitlines()]
+    assert "Creation des index MongoDB impossible" in msgs
 
 
 def test_check_all_unreachable_never_raises():

@@ -3,6 +3,7 @@ import os
 
 import pytest
 
+from conftest import attach_fakes
 from logwatch import create_app
 
 CSV_HEADER = "timestamp,level,service,message,ip,user,response_time_ms\n"
@@ -16,9 +17,15 @@ def upload_dir(tmp_path):
 
 
 @pytest.fixture
-def client(upload_dir):
+def app(upload_dir):
     app = create_app({"TESTING": True, "SECRET_KEY": "t", "WTF_CSRF_ENABLED": False,
                       "UPLOAD_DIR": str(upload_dir)}, run_startup_checks=False)
+    app.fakes = attach_fakes(app)  # (collection MongoDB, Redis) en memoire
+    return app
+
+
+@pytest.fixture
+def client(app):
     return app.test_client()
 
 
@@ -146,9 +153,88 @@ def test_too_large_returns_413(upload_dir):
 def test_csrf_is_enforced_and_token_works(upload_dir):
     app = create_app({"TESTING": True, "SECRET_KEY": "t", "UPLOAD_DIR": str(upload_dir)},
                      run_startup_checks=False)
+    attach_fakes(app)
     client = app.test_client()
     assert post(client, "logs.csv", CSV_OK).status_code == 400  # sans jeton CSRF
     token = client.get("/csrf-token").get_json()["csrf_token"]
     r = client.post("/upload", data={"file": (io.BytesIO(CSV_OK.encode()), "logs.csv")},
                     content_type="multipart/form-data", headers={"X-CSRFToken": token})
     assert r.status_code == 202
+
+
+# ---------- LW-50 : metadonnees MongoDB et file Redis ----------
+
+import json  # noqa: E402
+
+from pymongo.errors import ServerSelectionTimeoutError  # noqa: E402
+from redis.exceptions import ConnectionError as RedisConnectionError  # noqa: E402
+
+
+def test_metadata_saved_in_mongodb(app, client):
+    r = post(client, "logs.csv", CSV_OK)
+    body = r.get_json()
+    assert body["status"] == "pending"
+    collection, _ = app.fakes
+    doc = collection.find_one({"file_id": body["file_id"]})
+    assert doc["original_name"] == "logs.csv"
+    assert doc["file_type"] == "csv"
+    assert doc["size_bytes"] == body["size_bytes"]
+    assert doc["rows_total"] == 1
+    assert doc["status"] == "pending"
+    assert doc["logs_count"] == 0
+    assert doc["error_message"] is None
+    assert doc["uploaded_by"] is None
+    assert doc["uploaded_at"] is not None
+
+
+def test_job_pushed_in_redis_queue(app, client):
+    body = post(client, "logs.json", JSON_OK + JSON_OK).get_json()
+    _, redis = app.fakes
+    assert len(redis.queues["queue:ingestion"]) == 1
+    job = json.loads(redis.queues["queue:ingestion"][0])
+    assert job["file_id"] == body["file_id"]
+    assert job["file_type"] == "json" and job["rows"] == 2
+    assert "enqueued_at" in job
+
+
+def test_refused_file_leaves_no_metadata_and_no_job(app, client):
+    r = post(client, "logs.csv", "mauvais,en-tete\n1,2\n")
+    assert r.status_code == 400
+    collection, redis = app.fakes
+    assert collection.docs == [] and redis.queues == {}
+
+
+def test_mongodb_down_returns_503_and_nothing_ingested(app, client, upload_dir):
+    collection, redis = app.fakes
+    collection.fail = ServerSelectionTimeoutError("mongo down")
+    r = post(client, "logs.csv", CSV_OK)
+    assert r.status_code == 503 and r.get_json()["error"] == "service_unavailable"
+    assert redis.queues == {}
+    assert list(upload_dir.iterdir()) == []  # rien de visible par Logstash, pas de .part
+
+
+def test_redis_down_marks_file_failed_and_nothing_ingested(app, client, upload_dir):
+    collection, redis = app.fakes
+    redis.fail = RedisConnectionError("redis down")
+    r = post(client, "logs.csv", CSV_OK)
+    assert r.status_code == 503 and r.get_json()["error"] == "service_unavailable"
+    assert len(collection.docs) == 1
+    assert collection.docs[0]["status"] == "failed"
+    assert collection.docs[0]["error_message"]
+    assert list(upload_dir.iterdir()) == []
+
+
+def test_each_upload_has_its_own_document(app, client):
+    a = post(client, "a.csv", CSV_OK).get_json()["file_id"]
+    b = post(client, "a.csv", CSV_OK).get_json()["file_id"]
+    collection, redis = app.fakes
+    assert a != b and len(collection.docs) == 2 and len(redis.queues["queue:ingestion"]) == 2
+
+
+def test_ensure_indexes_creates_status_and_uploaded_at():
+    from conftest import FakeCollection
+    from logwatch.storage import ensure_indexes
+    col = FakeCollection()
+    ensure_indexes(col)
+    keys = [k for k, _ in col.indexes]
+    assert "status" in keys and "uploaded_at" in keys and "file_id" in keys
