@@ -73,12 +73,16 @@ def mark_failed(file_id, message):
                   extra={"context": {"file_id": file_id}})
 
 
-def enqueue_ingestion(file_id, file_type, rows):
-    """LPUSH du job ; le Worker fait BRPOP (conception B.6 : queue:ingestion)."""
-    job = {
+def build_job(file_id, file_type, rows):
+    """Contenu JSON d'un job d'ingestion."""
+    return json.dumps({
         "file_id": file_id,
         "file_type": file_type,
         "rows": rows,
         "enqueued_at": datetime.now(timezone.utc).isoformat(),
-    }
-    redis_client().lpush(QUEUE_INGESTION, json.dumps(job))
+    })
+
+
+def enqueue_ingestion(file_id, file_type, rows):
+    """LPUSH du job ; le Worker fait BRPOP (conception B.6 : queue:ingestion)."""
+    redis_client().lpush(QUEUE_INGESTION, build_job(file_id, file_type, rows))

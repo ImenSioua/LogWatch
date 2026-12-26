@@ -6,13 +6,13 @@ from pymongo import MongoClient
 TIMEOUT_S = 3
 
 
-def get_redis(cfg):
+def get_redis(cfg, socket_timeout=TIMEOUT_S):
     return redis.Redis(
         host=cfg["REDIS_HOST"],
         port=cfg["REDIS_PORT"],
         password=cfg["REDIS_PASSWORD"] or None,
         socket_connect_timeout=TIMEOUT_S,
-        socket_timeout=TIMEOUT_S,
+        socket_timeout=socket_timeout,
         decode_responses=True,
     )
 
