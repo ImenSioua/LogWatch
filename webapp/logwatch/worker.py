@@ -101,7 +101,7 @@ def process_job(job, files, es, cfg, sleep=time.sleep, clock=time.monotonic, hea
         valid, rejected, reason = wait_for_ingestion(es, file_id, rows_total, cfg, sleep, clock, heartbeat)
         status, logs_count, message = final_status(valid, rejected, rows_total, reason, cfg)
     except Exception as exc:  # noqa: BLE001 - le fichier ne doit jamais rester bloque en ingesting
-        log.error("Suivi de l'ingestion impossible", exc_info=True, extra={"context": {"file_id": file_id}})
+        log.exception("Suivi de l'ingestion impossible", extra={"context": {"file_id": file_id}})
         status, logs_count, message = (storage.STATUS_FAILED, 0,
                                        f"Suivi impossible : {type(exc).__name__}")
     files.update_one({"file_id": file_id},
@@ -125,15 +125,43 @@ def recover_interrupted(files, redis_client):
     return count
 
 
-def run_forever(cfg, files, redis_client, es, stop=lambda: False, sleep=time.sleep, clock=time.monotonic):
-    heartbeat_path = Path(cfg["WORKER_HEARTBEAT_FILE"])
+def _make_heartbeat(cfg):
+    path = Path(cfg["WORKER_HEARTBEAT_FILE"])
 
     def heartbeat():
         try:
-            heartbeat_path.touch()
+            path.touch()
         except OSError:
-            pass
+            pass  # hors Docker le dossier peut ne pas exister : le signal de vie est facultatif
 
+    return heartbeat
+
+
+def _next_job(redis_client):
+    """Attend un job (BRPOP) ; retourne son contenu brut, ou None si la file reste vide."""
+    item = redis_client.brpop(storage.QUEUE_INGESTION, timeout=BRPOP_TIMEOUT_S)
+    return None if item is None else item[1]
+
+
+def _requeue(redis_client, raw):
+    """Remet le job au bout de la file lue par BRPOP, pour le retraiter apres une panne."""
+    try:
+        redis_client.rpush(storage.QUEUE_INGESTION, raw)
+    except Exception:  # noqa: BLE001
+        log.exception("Job perdu : remise en file impossible")
+
+
+def _handle_raw_job(raw, files, es, cfg, sleep, clock, heartbeat):
+    try:
+        job = json.loads(raw)
+    except ValueError:
+        log.error("Job illisible, ignore", extra={"context": {"job": str(raw)[:200]}})
+        return
+    process_job(job, files, es, cfg, sleep=sleep, clock=clock, heartbeat=heartbeat)
+
+
+def run_forever(cfg, files, redis_client, es, stop=lambda: False, sleep=time.sleep, clock=time.monotonic):
+    heartbeat = _make_heartbeat(cfg)
     recovered = False
     while not stop():
         heartbeat()
@@ -142,23 +170,13 @@ def run_forever(cfg, files, redis_client, es, stop=lambda: False, sleep=time.sle
             if not recovered:
                 recover_interrupted(files, redis_client)
                 recovered = True
-            item = redis_client.brpop(storage.QUEUE_INGESTION, timeout=BRPOP_TIMEOUT_S)
-            if item is None:
-                continue
-            raw = item[1]
-            try:
-                job = json.loads(raw)
-            except ValueError:
-                log.error("Job illisible, ignore", extra={"context": {"job": str(raw)[:200]}})
-                continue
-            process_job(job, files, es, cfg, sleep=sleep, clock=clock, heartbeat=heartbeat)
-        except Exception:  # noqa: BLE001 - le Worker ne doit jamais s'arreter
-            log.error("Erreur du Worker, nouvelle tentative", exc_info=True)
+            raw = _next_job(redis_client)
             if raw is not None:
-                try:  # remet le job en tete de file (BRPOP lit par la fin)
-                    redis_client.rpush(storage.QUEUE_INGESTION, raw)
-                except Exception:  # noqa: BLE001
-                    log.error("Job perdu : remise en file impossible", exc_info=True)
+                _handle_raw_job(raw, files, es, cfg, sleep, clock, heartbeat)
+        except Exception:  # noqa: BLE001 - le Worker ne doit jamais s'arreter
+            log.exception("Erreur du Worker, nouvelle tentative")
+            if raw is not None:
+                _requeue(redis_client, raw)
             sleep(RETRY_DELAY_S)
 
 

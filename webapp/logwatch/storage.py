@@ -69,8 +69,8 @@ def mark_failed(file_id, message):
             {"$set": {"status": STATUS_FAILED, "error_message": message}},
         )
     except Exception:  # noqa: BLE001
-        log.error("Impossible de marquer le fichier en echec", exc_info=True,
-                  extra={"context": {"file_id": file_id}})
+        log.exception("Impossible de marquer le fichier en echec",
+                      extra={"context": {"file_id": file_id}})
 
 
 def build_job(file_id, file_type, rows):
