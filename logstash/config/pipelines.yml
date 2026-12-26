@@ -1,6 +1,7 @@
 # Un pipeline par format de fichier (sinon Logstash fusionnerait tous les .conf en un seul).
 - pipeline.id: logs-json
-  path.config: "/usr/share/logstash/pipeline/logstash.conf"
+  path.config: "/usr/share/logstash/pipeline/json.conf"
+  pipeline.ecs_compatibility: disabled
 
 - pipeline.id: logs-csv
   path.config: "/usr/share/logstash/pipeline/csv.conf"
