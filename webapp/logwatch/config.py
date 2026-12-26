@@ -22,3 +22,9 @@ class Config:
     MONGO_USER = os.environ.get("MONGO_USER", "")
     MONGO_PASSWORD = os.environ.get("MONGO_PASSWORD", "")
     MONGO_DB = os.environ.get("MONGO_DB", "logwatch")
+
+    # Worker de suivi de l'ingestion (LW-51)
+    INGESTION_TIMEOUT_S = int(os.environ.get("INGESTION_TIMEOUT_S", "300"))  # delai maximum par fichier
+    INGESTION_POLL_S = float(os.environ.get("INGESTION_POLL_S", "2"))        # frequence de verification
+    INGESTION_STABLE_S = int(os.environ.get("INGESTION_STABLE_S", "20"))     # comptage inchange = termine
+    WORKER_HEARTBEAT_FILE = os.environ.get("WORKER_HEARTBEAT_FILE", "/tmp/worker_alive")
