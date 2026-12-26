@@ -5,7 +5,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN useradd --system --uid 999 --no-create-home appuser
+RUN useradd --system --uid 999 --no-create-home appuser \
+    && mkdir -p /run/logwatch && chown appuser /run/logwatch
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir --require-hashes --only-binary :all: -r requirements.txt

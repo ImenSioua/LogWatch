@@ -27,4 +27,4 @@ class Config:
     INGESTION_TIMEOUT_S = int(os.environ.get("INGESTION_TIMEOUT_S", "300"))  # delai maximum par fichier
     INGESTION_POLL_S = float(os.environ.get("INGESTION_POLL_S", "2"))        # frequence de verification
     INGESTION_STABLE_S = int(os.environ.get("INGESTION_STABLE_S", "20"))     # comptage inchange = termine
-    WORKER_HEARTBEAT_FILE = os.environ.get("WORKER_HEARTBEAT_FILE", "/tmp/worker_alive")
+    WORKER_HEARTBEAT_FILE = os.environ.get("WORKER_HEARTBEAT_FILE", "/run/logwatch/worker_alive")

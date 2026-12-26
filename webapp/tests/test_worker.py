@@ -1,10 +1,17 @@
 import json
 
+import pytest
 from conftest import FakeCollection, FakeES, FakeRedis
 from logwatch import storage, worker
 
 CFG = {"INGESTION_TIMEOUT_S": 60, "INGESTION_POLL_S": 2, "INGESTION_STABLE_S": 10,
-       "WORKER_HEARTBEAT_FILE": "/tmp/worker_alive_test"}
+       "WORKER_HEARTBEAT_FILE": ""}
+
+
+@pytest.fixture(autouse=True)
+def heartbeat_in_tmp(tmp_path, monkeypatch):
+    # le signal de vie est ecrit dans le dossier temporaire du test, jamais dans un dossier public
+    monkeypatch.setitem(CFG, "WORKER_HEARTBEAT_FILE", str(tmp_path / "worker_alive"))
 
 
 class Clock:
