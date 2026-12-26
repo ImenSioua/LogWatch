@@ -1,0 +1,3 @@
+{"timestamp": "2026-12-25T11:10:01Z", "level": "INFO", "service": "webapp", "message": "Requete traitee avec succes", "ip": "10.3.0.1", "user": "alice", "response_time_ms": 120}
+{"timestamp": "2026-12-25T11:10:02Z", "level": "ERROR", "service": "mongodb", "message": "Timeout de connexion", "ip": "10.3.0.2", "user": "bob", "response_time_ms": 3050.5}
+{"timestamp": "2026-12-25T11:10:03Z", "level": "CRITICAL", "service": "logstash", "message": "Pipeline arrete", "ip": "10.3.0.3", "user": "carol", "response_time_ms": 0}
