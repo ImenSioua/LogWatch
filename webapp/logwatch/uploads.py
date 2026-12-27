@@ -4,12 +4,13 @@ import logging
 import os
 import uuid
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 from pymongo.errors import PyMongoError
 from redis.exceptions import RedisError
 from werkzeug.utils import secure_filename
 
 from . import storage
+from .auth import login_required
 from .validation import ValidationError, check_extension, normalize_file
 
 bp = Blueprint("uploads", __name__)
@@ -21,6 +22,7 @@ def _error(code, message, status=400):
 
 
 @bp.post("/upload")
+@login_required
 def upload():
     file = request.files.get("file")
     if file is None or not file.filename:
@@ -53,7 +55,7 @@ def upload():
         # Logstash ne voit le fichier qu'apres les deux premieres etapes : en cas d'echec,
         # rien n'est ingere et le client recoit une erreur claire.
         storage.save_file_metadata(storage.new_file_document(
-            file_id, original_name, file_type, size_bytes, info.rows))
+            file_id, original_name, file_type, size_bytes, info.rows, uploaded_by=g.user["user_id"]))
         metadata_saved = True
         storage.enqueue_ingestion(file_id, file_type, info.rows)
         os.replace(tmp_path, final_path)  # atomique : Logstash ne voit jamais un fichier a moitie ecrit

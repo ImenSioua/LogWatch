@@ -11,6 +11,7 @@ log = logging.getLogger("logwatch.storage")
 
 FILES_COLLECTION = "files"
 SEARCH_HISTORY_COLLECTION = "search_history"
+USERS_COLLECTION = "users"
 QUEUE_INGESTION = "queue:ingestion"
 
 # Cycle de vie d'un fichier : pending -> ingesting -> indexed | failed
@@ -38,6 +39,10 @@ def search_history_collection():
     return _collection(SEARCH_HISTORY_COLLECTION)
 
 
+def users_collection():
+    return _collection(USERS_COLLECTION)
+
+
 def redis_client():
     ext = current_app.extensions
     if "redis" not in ext:
@@ -57,9 +62,15 @@ def ensure_search_history_indexes(collection):
     collection.create_index([("user_id", 1), ("executed_at", -1)])
 
 
+def ensure_users_indexes(collection):
+    """Nom d'utilisateur unique (schema B.5 de la conception). Idempotent."""
+    collection.create_index("username", unique=True)
+
+
 def ensure_all_indexes():
     ensure_indexes(files_collection())
     ensure_search_history_indexes(search_history_collection())
+    ensure_users_indexes(users_collection())
 
 
 def new_search_history_document(criteria, results_count, duration_ms, user_id=None):
@@ -93,7 +104,7 @@ def new_file_document(file_id, original_name, file_type, size_bytes, rows, uploa
         "status": STATUS_PENDING,
         "logs_count": 0,
         "error_message": None,
-        "uploaded_by": uploaded_by,  # renseigne quand l'authentification existera (LW-58)
+        "uploaded_by": uploaded_by,  # user_id de l'utilisateur connecte (LW-60)
         "uploaded_at": datetime.now(timezone.utc),
     }
 
