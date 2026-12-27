@@ -1,10 +1,12 @@
 """Route GET /search (LW-54) : recherche de logs avec Query DSL, filtres, tri et pagination."""
 import logging
+import time
 from datetime import datetime
 
 from elasticsearch import ApiError, TransportError
 from flask import Blueprint, current_app, jsonify, request
 
+from . import storage
 from .clients import get_es
 
 bp = Blueprint("search", __name__)
@@ -154,6 +156,7 @@ def search():
         criteria = parse_params(request.args, cfg)
     except SearchParamError as exc:
         return jsonify({"error": exc.code, "message": exc.message}), 400
+    started = time.perf_counter()
     try:
         body = run_search(criteria, cfg)
     except (ApiError, TransportError):
@@ -163,4 +166,16 @@ def search():
                         "message": "Recherche temporairement indisponible, reessayez dans un instant."}), 503
     log.info("Recherche", extra={"context": {"total": body["total"], "page": body["page"],
                                              "took_ms": body["took_ms"]}})
+    record_search(criteria, body["total"], round((time.perf_counter() - started) * 1000))
     return jsonify(body)
+
+
+def record_search(criteria, results_count, duration_ms):
+    """Historique des recherches (RM6) : une entree par recherche, pas par page consultee.
+    Un echec de MongoDB ne doit jamais faire echouer la recherche."""
+    if criteria["page"] != 1:
+        return
+    try:
+        storage.save_search(criteria, results_count, duration_ms)  # user_id : LW-60
+    except Exception:  # noqa: BLE001
+        log.exception("Historique des recherches non enregistre")

@@ -10,6 +10,7 @@ from .clients import get_mongo, get_redis
 log = logging.getLogger("logwatch.storage")
 
 FILES_COLLECTION = "files"
+SEARCH_HISTORY_COLLECTION = "search_history"
 QUEUE_INGESTION = "queue:ingestion"
 
 # Cycle de vie d'un fichier : pending -> ingesting -> indexed | failed
@@ -19,13 +20,22 @@ STATUS_INDEXED = "indexed"
 STATUS_FAILED = "failed"
 
 
-def files_collection():
-    """Collection MongoDB `files`, creee a la demande (un client par processus gunicorn)."""
+def _collection(name):
+    """Collection MongoDB creee a la demande (un client par processus gunicorn)."""
     ext = current_app.extensions
-    if "files_collection" not in ext:
+    key = f"{name}_collection"
+    if key not in ext:
         cfg = current_app.config
-        ext["files_collection"] = get_mongo(cfg)[cfg["MONGO_DB"]][FILES_COLLECTION]
-    return ext["files_collection"]
+        ext[key] = get_mongo(cfg)[cfg["MONGO_DB"]][name]
+    return ext[key]
+
+
+def files_collection():
+    return _collection(FILES_COLLECTION)
+
+
+def search_history_collection():
+    return _collection(SEARCH_HISTORY_COLLECTION)
 
 
 def redis_client():
@@ -40,6 +50,37 @@ def ensure_indexes(collection):
     collection.create_index("status")
     collection.create_index("uploaded_at")
     collection.create_index("file_id", unique=True)
+
+
+def ensure_search_history_indexes(collection):
+    """Index sur user_id et executed_at (page d'historique, schema B.5). Idempotent."""
+    collection.create_index([("user_id", 1), ("executed_at", -1)])
+
+
+def ensure_all_indexes():
+    ensure_indexes(files_collection())
+    ensure_search_history_indexes(search_history_collection())
+
+
+def new_search_history_document(criteria, results_count, duration_ms, user_id=None):
+    return {
+        "user_id": user_id,  # renseigne quand l'authentification existera (LW-60)
+        "query_text": criteria["q"],
+        "filters": {
+            "level": criteria["levels"],
+            "service": criteria["services"],
+            "date_from": criteria["date_from"],
+            "date_to": criteria["date_to"],
+        },
+        "results_count": results_count,
+        "duration_ms": duration_ms,
+        "executed_at": datetime.now(timezone.utc),
+    }
+
+
+def save_search(criteria, results_count, duration_ms, user_id=None):
+    search_history_collection().insert_one(
+        new_search_history_document(criteria, results_count, duration_ms, user_id))
 
 
 def new_file_document(file_id, original_name, file_type, size_bytes, rows, uploaded_by=None):
