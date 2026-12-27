@@ -13,6 +13,7 @@ from .logging_config import setup_logging
 from .search import bp as search_bp
 from .storage import ensure_all_indexes
 from .uploads import bp as uploads_bp
+from .users import bp as users_bp
 
 TRACE_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 csrf = CSRFProtect()
@@ -55,6 +56,7 @@ def create_app(test_config=None, run_startup_checks=True):
     app.register_blueprint(auth_bp)
     app.register_blueprint(uploads_bp)
     app.register_blueprint(search_bp)
+    app.register_blueprint(users_bp)
 
     @app.errorhandler(404)
     def not_found(_e):

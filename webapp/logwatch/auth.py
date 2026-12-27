@@ -27,6 +27,12 @@ ROLE_ANALYSTE = "analyste"
 ROLE_ADMIN = "admin"
 ROLES = (ROLE_DEVOPS, ROLE_ANALYSTE, ROLE_ADMIN)
 
+# Droits par role (fiche d'analyse : l'Administrateur herite des droits du DevOps ;
+# l'Analyste consulte, il ne televerse pas).
+UPLOAD_ROLES = (ROLE_DEVOPS, ROLE_ADMIN)
+SEARCH_ROLES = ROLES
+ADMIN_ROLES = (ROLE_ADMIN,)
+
 COOKIE_NAME = "logwatch_sid"
 USERNAME_RE = re.compile(r"^[a-z0-9._-]{3,32}$")
 SID_RE = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
@@ -71,10 +77,46 @@ def create_user(username, password, role, email=None):
     return document
 
 
+def update_user(user_id, role=None, email=None, password=None):
+    """Modifie role, email et/ou mot de passe. Retourne False si l'utilisateur n'existe pas."""
+    changes = {}
+    if role is not None:
+        if role not in ROLES:
+            raise UserError("invalid_role", f"Role invalide : choisissez parmi {', '.join(ROLES)}.")
+        changes["role"] = role
+    if email is not None:
+        changes["email"] = email or None
+    if password is not None:
+        if len(password) < MIN_PASSWORD_LENGTH:
+            raise UserError("weak_password", f"Mot de passe trop court : {MIN_PASSWORD_LENGTH} caracteres minimum.")
+        changes["password_hash"] = generate_password_hash(password)
+    if not changes:
+        raise UserError("nothing_to_update", "Rien a modifier : envoyez role, email ou password.")
+    result = storage.users_collection().update_one({"user_id": user_id}, {"$set": changes})
+    if result.matched_count == 0:
+        return False
+    if "role" in changes or "password_hash" in changes:
+        revoke_user_sessions(user_id)  # le nouveau role / mot de passe s'applique immediatement
+    return True
+
+
+def delete_user(user_id):
+    """Supprime un compte et ferme ses sessions. Retourne False s'il n'existe pas."""
+    result = storage.users_collection().delete_one({"user_id": user_id})
+    if result.deleted_count == 0:
+        return False
+    revoke_user_sessions(user_id)
+    return True
+
+
 # ---------- sessions (Redis) ----------
 
 def _session_key(sid):
     return f"session:{sid}"
+
+
+def _user_sessions_key(user_id):
+    return f"user_sessions:{user_id}"
 
 
 def _fail_key(username):
@@ -93,6 +135,10 @@ def open_session(user):
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
     redis.expire(key, current_app.config["SESSION_TTL_S"])
+    # Index des sessions de l'utilisateur : permet de les fermer si son role ou son compte change.
+    index_key = _user_sessions_key(user["user_id"])
+    redis.sadd(index_key, sid)
+    redis.expire(index_key, current_app.config["SESSION_TTL_S"])
     return sid
 
 
@@ -112,6 +158,15 @@ def load_session(sid):
 def close_session(sid):
     if sid and SID_RE.match(sid):
         storage.redis_client().delete(_session_key(sid))
+
+
+def revoke_user_sessions(user_id):
+    """Ferme toutes les sessions d'un utilisateur (changement de role/mot de passe, suppression)."""
+    redis = storage.redis_client()
+    index_key = _user_sessions_key(user_id)
+    for sid in redis.smembers(index_key):
+        redis.delete(_session_key(sid))
+    redis.delete(index_key)
 
 
 def _error(code, message, status):
@@ -134,6 +189,23 @@ def login_required(view):
         return view(*args, **kwargs)
 
     return wrapper
+
+
+def role_required(*roles):
+    """Protege une route par role : 401 sans session, 403 si le role n'a pas le droit."""
+
+    def decorator(view):
+        @wraps(view)
+        def wrapper(*args, **kwargs):
+            if g.user["role"] not in roles:
+                log.warning("Acces refuse", extra={"context": {
+                    "username": g.user["username"], "role": g.user["role"], "path": request.path}})
+                return _error("forbidden", "Votre role ne permet pas cette action.", 403)
+            return view(*args, **kwargs)
+
+        return login_required(wrapper)
+
+    return decorator
 
 
 # ---------- routes ----------
