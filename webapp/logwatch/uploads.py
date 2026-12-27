@@ -10,7 +10,7 @@ from redis.exceptions import RedisError
 from werkzeug.utils import secure_filename
 
 from . import storage
-from .auth import login_required
+from .auth import UPLOAD_ROLES, role_required
 from .validation import ValidationError, check_extension, normalize_file
 
 bp = Blueprint("uploads", __name__)
@@ -22,7 +22,7 @@ def _error(code, message, status=400):
 
 
 @bp.post("/upload")
-@login_required
+@role_required(*UPLOAD_ROLES)
 def upload():
     file = request.files.get("file")
     if file is None or not file.filename:

@@ -7,7 +7,7 @@ from elasticsearch import ApiError, TransportError
 from flask import Blueprint, current_app, g, jsonify, request
 
 from . import storage
-from .auth import login_required
+from .auth import SEARCH_ROLES, role_required
 from .clients import get_es
 
 bp = Blueprint("search", __name__)
@@ -151,7 +151,7 @@ def run_search(criteria, cfg):
 
 
 @bp.get("/search")
-@login_required
+@role_required(*SEARCH_ROLES)
 def search():
     cfg = current_app.config
     try:
