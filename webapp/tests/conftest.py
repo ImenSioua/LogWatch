@@ -2,6 +2,8 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+from pymongo.errors import DuplicateKeyError
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
@@ -11,11 +13,15 @@ class FakeCollection:
     def __init__(self):
         self.docs = []
         self.indexes = []
+        self.unique = []  # champs avec index unique
         self.fail = None  # exception a lever a l'insertion
 
     def insert_one(self, doc):
         if self.fail:
             raise self.fail
+        for field in self.unique:
+            if any(d.get(field) == doc.get(field) for d in self.docs):
+                raise DuplicateKeyError(f"doublon sur {field}")
         self.docs.append(dict(doc))
 
     def update_one(self, flt, update):
@@ -36,12 +42,49 @@ class FakeCollection:
 
     def create_index(self, key, **kwargs):
         self.indexes.append((key, kwargs))
+        if kwargs.get("unique") and isinstance(key, str):
+            self.unique.append(key)
 
 
 class FakeRedis:
     def __init__(self):
         self.queues = {}
-        self.fail = None
+        self.hashes = {}
+        self.values = {}
+        self.ttls = {}
+        self.fail = None      # echec de lpush uniquement (file d'attente)
+        self.fail_all = None  # echec de toutes les commandes (Redis arrete)
+
+    def _check(self):
+        if self.fail_all:
+            raise self.fail_all
+
+    def hset(self, key, mapping):
+        self._check()
+        self.hashes.setdefault(key, {}).update(mapping)
+
+    def hgetall(self, key):
+        self._check()
+        return dict(self.hashes.get(key, {}))
+
+    def expire(self, key, seconds):
+        self._check()
+        self.ttls[key] = seconds
+
+    def delete(self, key):
+        self._check()
+        self.hashes.pop(key, None)
+        self.values.pop(key, None)
+        self.ttls.pop(key, None)
+
+    def get(self, key):
+        self._check()
+        return self.values.get(key)
+
+    def incr(self, key):
+        self._check()
+        self.values[key] = str(int(self.values.get(key, 0)) + 1)
+        return int(self.values[key])
 
     def lpush(self, key, value):
         if self.fail:
@@ -59,7 +102,17 @@ class FakeRedis:
 def attach_fakes(app):
     app.extensions["files_collection"] = FakeCollection()
     app.extensions["redis"] = FakeRedis()
+    app.extensions["users_collection"] = FakeCollection()
     return app.extensions["files_collection"], app.extensions["redis"]
+
+
+def login_as(client, app, role="analyste", user_id="u_test", username="testeur"):
+    """Ouvre une session directement dans le Redis factice et pose le cookie (sans passer par /login)."""
+    sid = "s" * 32
+    app.extensions["redis"].hset(f"session:{sid}", {
+        "user_id": user_id, "username": username, "role": role, "created_at": "2026-12-27T10:00:00+00:00"})
+    client.set_cookie("logwatch_sid", sid)
+    return sid
 
 
 class FakeES:
