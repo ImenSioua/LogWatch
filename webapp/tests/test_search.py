@@ -1,5 +1,5 @@
 import pytest
-from conftest import FakeSearchES, make_hit
+from conftest import FakeCollection, FakeSearchES, make_hit
 from elasticsearch import ApiError, ConnectionError as EsConnectionError
 from werkzeug.datastructures import MultiDict
 
@@ -18,6 +18,8 @@ def app():
     app = create_app({"TESTING": True, "SECRET_KEY": "t"}, run_startup_checks=False)
     app.es = FakeSearchES([make_hit(1, "ERROR", "api"), make_hit(2)], total=120)
     app.extensions["es"] = app.es
+    app.history = FakeCollection()
+    app.extensions["search_history_collection"] = app.history
     return app
 
 
@@ -142,3 +144,48 @@ def test_route_elasticsearch_api_error_is_503(client, app):
 
 def test_search_is_get_only(client):
     assert client.post("/search").status_code in (400, 405)
+
+
+# ---------- historique des recherches (LW-57) ----------
+
+def test_search_is_saved_in_history(client, app):
+    client.get("/search?q=timeout&level=ERROR,CRITICAL&service=api&date_from=2026-10-01&date_to=2026-10-30")
+    assert len(app.history.docs) == 1
+    doc = app.history.docs[0]
+    assert doc["query_text"] == "timeout"
+    assert doc["filters"] == {"level": ["ERROR", "CRITICAL"], "service": ["api"],
+                              "date_from": "2026-10-01", "date_to": "2026-10-30"}
+    assert doc["results_count"] == 120 and doc["user_id"] is None
+    assert isinstance(doc["duration_ms"], int) and doc["executed_at"] is not None
+
+
+def test_search_without_criteria_is_saved_too(client, app):
+    client.get("/search")
+    assert app.history.docs[0]["query_text"] == "" and app.history.docs[0]["filters"]["level"] == []
+
+
+def test_next_pages_are_not_saved_again(client, app):
+    client.get("/search?q=x")
+    client.get("/search?q=x&page=2")
+    client.get("/search?q=x&page=3")
+    assert len(app.history.docs) == 1
+
+
+def test_refused_or_failed_search_is_not_saved(client, app):
+    client.get("/search?level=FATAL")
+    app.es.fail = EsConnectionError("es down")
+    client.get("/search?q=x")
+    assert app.history.docs == []
+
+
+def test_mongodb_failure_does_not_break_search(client, app):
+    app.history.fail = RuntimeError("mongo down")
+    r = client.get("/search?q=x")
+    assert r.status_code == 200 and r.get_json()["total"] == 120
+
+
+def test_search_history_index():
+    from logwatch.storage import ensure_search_history_indexes
+    col = FakeCollection()
+    ensure_search_history_indexes(col)
+    assert col.indexes[0][0] == [("user_id", 1), ("executed_at", -1)]
