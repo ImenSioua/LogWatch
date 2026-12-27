@@ -1,0 +1,144 @@
+import pytest
+from conftest import FakeSearchES, make_hit
+from elasticsearch import ApiError, ConnectionError as EsConnectionError
+from werkzeug.datastructures import MultiDict
+
+from logwatch import create_app
+from logwatch.search import SearchParamError, build_query, build_sort, parse_params
+
+CFG = {"SEARCH_PAGE_SIZE": 50, "SEARCH_MAX_RESULT_WINDOW": 10000}
+
+
+def criteria(**args):
+    return parse_params(MultiDict(args), CFG)
+
+
+@pytest.fixture
+def app():
+    app = create_app({"TESTING": True, "SECRET_KEY": "t"}, run_startup_checks=False)
+    app.es = FakeSearchES([make_hit(1, "ERROR", "api"), make_hit(2)], total=120)
+    app.extensions["es"] = app.es
+    return app
+
+
+@pytest.fixture
+def client(app):
+    return app.test_client()
+
+
+# ---------- parametres ----------
+
+def test_defaults():
+    c = criteria()
+    assert c == {"q": "", "levels": [], "services": [], "date_from": None, "date_to": None,
+                 "sort": "date", "order": "desc", "page": 1}
+
+
+def test_levels_are_uppercased_and_can_be_combined():
+    assert criteria(level="error,critical")["levels"] == ["ERROR", "CRITICAL"]
+    md = MultiDict([("level", "ERROR"), ("level", "warning")])
+    assert parse_params(md, CFG)["levels"] == ["ERROR", "WARNING"]
+
+
+@pytest.mark.parametrize("args,code", [
+    ({"level": "FATAL"}, "invalid_level"),
+    ({"date_from": "hier"}, "invalid_date"),
+    ({"date_to": "2026-13-45"}, "invalid_date"),
+    ({"sort": "message"}, "invalid_sort"),
+    ({"order": "up"}, "invalid_order"),
+    ({"page": "0"}, "invalid_page"),
+    ({"page": "abc"}, "invalid_page"),
+    ({"page": "-1"}, "invalid_page"),
+    ({"page": "201"}, "page_too_deep"),
+    ({"q": "x" * 501}, "query_too_long"),
+])
+def test_invalid_params(args, code):
+    with pytest.raises(SearchParamError) as exc:
+        criteria(**args)
+    assert exc.value.code == code
+
+
+def test_last_allowed_page():
+    assert criteria(page="200")["page"] == 200
+
+
+# ---------- Query DSL ----------
+
+def test_no_criteria_is_match_all():
+    assert build_query(criteria()) == {"match_all": {}}
+
+
+def test_free_text_filters_and_dates():
+    q = build_query(criteria(q="timeout", level="ERROR,CRITICAL", service="api,db",
+                             date_from="2026-10-01", date_to="2026-10-30"))
+    must, flt = q["bool"]["must"], q["bool"]["filter"]
+    assert must[0]["simple_query_string"]["query"] == "timeout"
+    assert must[0]["simple_query_string"]["default_operator"] == "and"
+    assert {"terms": {"level": ["ERROR", "CRITICAL"]}} in flt
+    assert {"terms": {"service": ["api", "db"]}} in flt
+    # date_to sans heure : toute la journee du 30 est incluse
+    assert {"range": {"@timestamp": {"gte": "2026-10-01", "lte": "2026-10-30||/d"}}} in flt
+
+
+def test_date_to_with_time_is_kept_as_is():
+    q = build_query(criteria(date_to="2026-10-30T12:00:00Z"))
+    assert q["bool"]["filter"][0]["range"]["@timestamp"]["lte"] == "2026-10-30T12:00:00Z"
+
+
+def test_sort_by_date_and_by_column_with_tiebreaker():
+    assert build_sort(criteria()) == [{"@timestamp": {"order": "desc", "unmapped_type": "date"}}]
+    s = build_sort(criteria(sort="level", order="asc"))
+    assert s[0] == {"level": {"order": "asc", "unmapped_type": "keyword"}}
+    assert s[1] == {"@timestamp": {"order": "desc", "unmapped_type": "date"}}
+
+
+# ---------- route ----------
+
+def test_route_returns_paginated_json(client, app):
+    r = client.get("/search?q=timeout&level=ERROR&page=2&sort=service&order=asc")
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body["total"] == 120 and body["page"] == 2 and body["page_size"] == 50
+    assert body["pages"] == 3 and body["sort"] == "service" and body["order"] == "asc"
+    assert body["results"][0] == {"id": "id1", "timestamp": "2026-12-26T10:00:01Z", "level": "ERROR",
+                                  "service": "api", "message": "message 1"}
+    call = app.es.calls[0]
+    assert call["index"] == "logs-saas-*" and call["from_"] == 50 and call["size"] == 50
+    assert call["track_total_hits"] is True
+    assert app.es.timeout == 10
+
+
+def test_route_without_params_lists_latest_first(client, app):
+    assert client.get("/search").status_code == 200
+    call = app.es.calls[0]
+    assert call["query"] == {"match_all": {}} and call["from_"] == 0
+
+
+def test_route_no_results(client, app):
+    app.es.hits, app.es.total = [], 0
+    body = client.get("/search?q=introuvable").get_json()
+    assert body["total"] == 0 and body["pages"] == 0 and body["results"] == []
+
+
+def test_route_bad_param_is_400_with_clear_message(client, app):
+    r = client.get("/search?level=FATAL")
+    assert r.status_code == 400
+    assert r.get_json()["error"] == "invalid_level" and "FATAL" in r.get_json()["message"]
+    assert app.es.calls == []  # Elasticsearch n'est pas interroge
+
+
+def test_route_elasticsearch_down_is_503(client, app):
+    app.es.fail = EsConnectionError("es down")
+    r = client.get("/search?q=x")
+    assert r.status_code == 503 and r.get_json()["error"] == "search_unavailable"
+
+
+def test_route_elasticsearch_api_error_is_503(client, app):
+    class Meta:
+        status = 500
+    app.es.fail = ApiError("boom", Meta(), {"error": "boom"})
+    assert client.get("/search").status_code == 503
+
+
+def test_search_is_get_only(client):
+    assert client.post("/search").status_code in (400, 405)
