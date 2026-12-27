@@ -78,3 +78,29 @@ class FakeES:
         result = valid if index.startswith("logs-saas") else rejected
         self.calls += 1
         return {"count": result}
+
+
+class FakeSearchES:
+    """Elasticsearch en memoire pour GET /search : memorise l'appel et renvoie une reponse fixe."""
+
+    def __init__(self, hits=None, total=None):
+        self.hits = hits or []
+        self.total = len(self.hits) if total is None else total
+        self.calls = []
+        self.fail = None
+        self.timeout = None
+
+    def options(self, request_timeout=None):
+        self.timeout = request_timeout
+        return self
+
+    def search(self, **kwargs):
+        if self.fail:
+            raise self.fail
+        self.calls.append(kwargs)
+        return {"took": 7, "hits": {"total": {"value": self.total, "relation": "eq"}, "hits": self.hits}}
+
+
+def make_hit(i, level="INFO", service="api"):
+    return {"_id": f"id{i}", "_source": {"@timestamp": f"2026-12-26T10:00:{i:02d}Z", "level": level,
+                                          "service": service, "message": f"message {i}"}}
