@@ -4,9 +4,10 @@ import time
 from datetime import datetime
 
 from elasticsearch import ApiError, TransportError
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 
 from . import storage
+from .auth import login_required
 from .clients import get_es
 
 bp = Blueprint("search", __name__)
@@ -150,6 +151,7 @@ def run_search(criteria, cfg):
 
 
 @bp.get("/search")
+@login_required
 def search():
     cfg = current_app.config
     try:
@@ -176,6 +178,6 @@ def record_search(criteria, results_count, duration_ms):
     if criteria["page"] != 1:
         return
     try:
-        storage.save_search(criteria, results_count, duration_ms)  # user_id : LW-60
+        storage.save_search(criteria, results_count, duration_ms, g.user["user_id"])
     except Exception:  # noqa: BLE001
         log.exception("Historique des recherches non enregistre")

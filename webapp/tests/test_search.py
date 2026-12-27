@@ -1,5 +1,5 @@
 import pytest
-from conftest import FakeCollection, FakeSearchES, make_hit
+from conftest import FakeCollection, FakeRedis, FakeSearchES, login_as, make_hit
 from elasticsearch import ApiError, ConnectionError as EsConnectionError
 from werkzeug.datastructures import MultiDict
 
@@ -20,12 +20,15 @@ def app():
     app.extensions["es"] = app.es
     app.history = FakeCollection()
     app.extensions["search_history_collection"] = app.history
+    app.extensions["redis"] = FakeRedis()
     return app
 
 
 @pytest.fixture
 def client(app):
-    return app.test_client()
+    client = app.test_client()
+    login_as(client, app)
+    return client
 
 
 # ---------- parametres ----------
@@ -155,7 +158,7 @@ def test_search_is_saved_in_history(client, app):
     assert doc["query_text"] == "timeout"
     assert doc["filters"] == {"level": ["ERROR", "CRITICAL"], "service": ["api"],
                               "date_from": "2026-10-01", "date_to": "2026-10-30"}
-    assert doc["results_count"] == 120 and doc["user_id"] is None
+    assert doc["results_count"] == 120 and doc["user_id"] == "u_test"
     assert isinstance(doc["duration_ms"], int) and doc["executed_at"] is not None
 
 
@@ -189,3 +192,10 @@ def test_search_history_index():
     col = FakeCollection()
     ensure_search_history_indexes(col)
     assert col.indexes[0][0] == [("user_id", 1), ("executed_at", -1)]
+
+
+def test_search_requires_login(app):
+    r = app.test_client().get("/search?q=timeout")
+    assert r.status_code == 401
+    assert r.get_json()["error"] == "not_authenticated"
+    assert app.es.calls == [] and app.history.docs == []

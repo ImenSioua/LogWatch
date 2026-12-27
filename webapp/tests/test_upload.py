@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from conftest import attach_fakes
+from conftest import attach_fakes, login_as
 from logwatch import create_app
 
 CSV_HEADER = "timestamp,level,service,message,ip,user,response_time_ms\n"
@@ -26,7 +26,9 @@ def app(upload_dir):
 
 @pytest.fixture
 def client(app):
-    return app.test_client()
+    client = app.test_client()
+    login_as(client, app)
+    return client
 
 
 def post(client, name, content):
@@ -146,7 +148,10 @@ def test_too_large_returns_413(upload_dir):
     app = create_app({"TESTING": True, "SECRET_KEY": "t", "WTF_CSRF_ENABLED": False,
                       "UPLOAD_DIR": str(upload_dir), "MAX_CONTENT_LENGTH": 100,
                       "MAX_UPLOAD_SIZE_MB": 1}, run_startup_checks=False)
-    r = post(app.test_client(), "logs.csv", CSV_HEADER + "x" * 500)
+    attach_fakes(app)
+    client = app.test_client()
+    login_as(client, app)
+    r = post(client, "logs.csv", CSV_HEADER + "x" * 500)
     assert r.status_code == 413 and r.get_json()["error"] == "payload_too_large"
 
 
@@ -155,6 +160,7 @@ def test_csrf_is_enforced_and_token_works(upload_dir):
                      run_startup_checks=False)
     attach_fakes(app)
     client = app.test_client()
+    login_as(client, app)
     assert post(client, "logs.csv", CSV_OK).status_code == 400  # sans jeton CSRF
     token = client.get("/csrf-token").get_json()["csrf_token"]
     r = client.post("/upload", data={"file": (io.BytesIO(CSV_OK.encode()), "logs.csv")},
@@ -183,7 +189,7 @@ def test_metadata_saved_in_mongodb(app, client):
     assert doc["status"] == "pending"
     assert doc["logs_count"] == 0
     assert doc["error_message"] is None
-    assert doc["uploaded_by"] is None
+    assert doc["uploaded_by"] == "u_test"
     assert doc["uploaded_at"] is not None
 
 
@@ -238,3 +244,10 @@ def test_ensure_indexes_creates_status_and_uploaded_at():
     ensure_indexes(col)
     keys = [k for k, _ in col.indexes]
     assert "status" in keys and "uploaded_at" in keys and "file_id" in keys
+
+
+def test_upload_requires_login(app):
+    r = post(app.test_client(), "logs.csv", CSV_OK)  # client sans session
+    assert r.status_code == 401
+    assert r.get_json()["error"] == "not_authenticated"
+    assert app.fakes[0].docs == []  # rien n'est enregistre

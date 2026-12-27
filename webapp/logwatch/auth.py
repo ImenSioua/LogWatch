@@ -1,0 +1,209 @@
+"""Authentification et sessions (LW-60) : comptes dans MongoDB, sessions dans Redis.
+
+- Mot de passe : jamais stocke en clair, uniquement son hachage (werkzeug, scrypt + sel).
+- Session : identifiant aleatoire dans un cookie HttpOnly ; le contenu vit dans Redis
+  (`session:{sid}`, Hash, duree de vie limitee et renouvelee a chaque requete).
+- Protection contre les essais repetes : blocage temporaire apres plusieurs echecs.
+"""
+import logging
+import re
+import secrets
+import uuid
+from datetime import datetime, timezone
+from functools import wraps
+
+from flask import Blueprint, current_app, g, jsonify, request
+from pymongo.errors import DuplicateKeyError, PyMongoError
+from redis.exceptions import RedisError
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from . import storage
+
+bp = Blueprint("auth", __name__)
+log = logging.getLogger("logwatch.auth")
+
+ROLE_DEVOPS = "devops"
+ROLE_ANALYSTE = "analyste"
+ROLE_ADMIN = "admin"
+ROLES = (ROLE_DEVOPS, ROLE_ANALYSTE, ROLE_ADMIN)
+
+COOKIE_NAME = "logwatch_sid"
+USERNAME_RE = re.compile(r"^[a-z0-9._-]{3,32}$")
+SID_RE = re.compile(r"^[A-Za-z0-9_-]{20,64}$")
+MIN_PASSWORD_LENGTH = 10
+
+# Hachage factice : on compare toujours un mot de passe, meme si l'utilisateur n'existe pas,
+# pour que le temps de reponse ne revele pas quels comptes existent.
+_DUMMY_HASH = generate_password_hash("mot-de-passe-factice")
+
+
+class UserError(Exception):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+# ---------- comptes ----------
+
+def create_user(username, password, role, email=None):
+    """Cree un compte. Leve UserError si les donnees sont invalides ou le nom deja pris."""
+    username = (username or "").strip().lower()
+    if not USERNAME_RE.match(username):
+        raise UserError("invalid_username", "Nom d'utilisateur invalide : 3 a 32 caracteres (a-z, 0-9, . _ -).")
+    if role not in ROLES:
+        raise UserError("invalid_role", f"Role invalide : choisissez parmi {', '.join(ROLES)}.")
+    if len(password or "") < MIN_PASSWORD_LENGTH:
+        raise UserError("weak_password", f"Mot de passe trop court : {MIN_PASSWORD_LENGTH} caracteres minimum.")
+    document = {
+        "user_id": uuid.uuid4().hex,
+        "username": username,
+        "email": email or None,
+        "password_hash": generate_password_hash(password),
+        "role": role,
+        "preferences": {"theme": "light", "page_size": 50},
+        "created_at": datetime.now(timezone.utc),
+    }
+    try:
+        storage.users_collection().insert_one(document)
+    except DuplicateKeyError:
+        raise UserError("username_taken", "Ce nom d'utilisateur existe deja.") from None
+    return document
+
+
+# ---------- sessions (Redis) ----------
+
+def _session_key(sid):
+    return f"session:{sid}"
+
+
+def _fail_key(username):
+    return f"login_fail:{username}"
+
+
+def open_session(user):
+    """Cree la session dans Redis et retourne son identifiant."""
+    redis = storage.redis_client()
+    sid = secrets.token_urlsafe(32)
+    key = _session_key(sid)
+    redis.hset(key, mapping={
+        "user_id": user["user_id"],
+        "username": user["username"],
+        "role": user["role"],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    redis.expire(key, current_app.config["SESSION_TTL_S"])
+    return sid
+
+
+def load_session(sid):
+    """Retourne les donnees de session (et renouvelle sa duree) ou None si absente/expiree."""
+    if not sid or not SID_RE.match(sid):
+        return None
+    redis = storage.redis_client()
+    key = _session_key(sid)
+    data = redis.hgetall(key)
+    if not data:
+        return None
+    redis.expire(key, current_app.config["SESSION_TTL_S"])
+    return data
+
+
+def close_session(sid):
+    if sid and SID_RE.match(sid):
+        storage.redis_client().delete(_session_key(sid))
+
+
+def _error(code, message, status):
+    return jsonify({"error": code, "message": message}), status
+
+
+def login_required(view):
+    """Protege une route : 401 sans session valide, 503 si Redis est indisponible."""
+
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        try:
+            user = load_session(request.cookies.get(COOKIE_NAME))
+        except RedisError:
+            log.error("Redis indisponible pendant la verification de session", exc_info=True)
+            return _error("service_unavailable", "Service temporairement indisponible.", 503)
+        if user is None:
+            return _error("not_authenticated", "Connexion requise.", 401)
+        g.user = user
+        return view(*args, **kwargs)
+
+    return wrapper
+
+
+# ---------- routes ----------
+
+def _credentials():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = request.form
+    username = str(data.get("username", "")).strip().lower()
+    password = str(data.get("password", ""))
+    return username, password
+
+
+def _is_locked(redis, username):
+    return int(redis.get(_fail_key(username)) or 0) >= current_app.config["LOGIN_MAX_FAILURES"]
+
+
+def _register_failure(redis, username):
+    key = _fail_key(username)
+    if redis.incr(key) == 1:
+        redis.expire(key, current_app.config["LOGIN_LOCK_S"])
+
+
+@bp.post("/login")
+def login():
+    username, password = _credentials()
+    if not username or not password:
+        return _error("missing_credentials", "Nom d'utilisateur et mot de passe requis.", 400)
+    try:
+        redis = storage.redis_client()
+        if _is_locked(redis, username):
+            log.warning("Connexion bloquee (trop d'echecs)", extra={"context": {"username": username}})
+            return _error("too_many_attempts", "Trop de tentatives : reessayez dans quelques minutes.", 429)
+        user = storage.users_collection().find_one({"username": username})
+        password_ok = check_password_hash(user["password_hash"] if user else _DUMMY_HASH, password)
+        if user is None or not password_ok:
+            _register_failure(redis, username)
+            log.warning("Connexion refusee", extra={"context": {"username": username}})
+            return _error("invalid_credentials", "Identifiants incorrects.", 401)
+        redis.delete(_fail_key(username))
+        sid = open_session(user)
+    except (PyMongoError, RedisError):
+        log.error("Service indisponible pendant la connexion", exc_info=True)
+        return _error("service_unavailable", "Service temporairement indisponible, reessayez.", 503)
+
+    log.info("Connexion reussie", extra={"context": {"username": username, "role": user["role"]}})
+    response = jsonify({"user_id": user["user_id"], "username": user["username"], "role": user["role"]})
+    response.set_cookie(
+        COOKIE_NAME, sid,
+        max_age=current_app.config["SESSION_TTL_S"],
+        httponly=True,
+        samesite="Lax",
+        secure=current_app.config["COOKIE_SECURE"],
+    )
+    return response
+
+
+@bp.post("/logout")
+def logout():
+    try:
+        close_session(request.cookies.get(COOKIE_NAME))
+    except RedisError:
+        log.error("Redis indisponible pendant la deconnexion", exc_info=True)
+        return _error("service_unavailable", "Service temporairement indisponible, reessayez.", 503)
+    response = jsonify({"message": "Deconnecte."})
+    response.delete_cookie(COOKIE_NAME)
+    return response
+
+
+@bp.get("/me")
+@login_required
+def me():
+    return jsonify({"user_id": g.user["user_id"], "username": g.user["username"], "role": g.user["role"]})

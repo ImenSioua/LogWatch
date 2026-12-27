@@ -33,3 +33,9 @@ class Config:
     SEARCH_PAGE_SIZE = int(os.environ.get("SEARCH_PAGE_SIZE", "50"))        # 50 logs par page (cahier)
     SEARCH_TIMEOUT_S = int(os.environ.get("SEARCH_TIMEOUT_S", "10"))        # delai maximum d'une recherche
     SEARCH_MAX_RESULT_WINDOW = int(os.environ.get("SEARCH_MAX_RESULT_WINDOW", "10000"))  # limite d'Elasticsearch
+
+    # Authentification (LW-60)
+    SESSION_TTL_S = int(os.environ.get("SESSION_TTL_S", "3600"))            # duree d'une session (conception : 3600 s)
+    LOGIN_MAX_FAILURES = int(os.environ.get("LOGIN_MAX_FAILURES", "5"))     # echecs avant blocage
+    LOGIN_LOCK_S = int(os.environ.get("LOGIN_LOCK_S", "900"))               # duree du blocage (15 min)
+    COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false").lower() == "true"  # true derriere HTTPS

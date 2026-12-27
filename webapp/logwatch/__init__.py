@@ -6,6 +6,7 @@ import uuid
 from flask import Flask, g, jsonify, request
 from flask_wtf.csrf import CSRFProtect, generate_csrf
 
+from .auth import bp as auth_bp
 from .clients import check_all
 from .config import Config
 from .logging_config import setup_logging
@@ -51,6 +52,7 @@ def create_app(test_config=None, run_startup_checks=True):
     def health():
         return jsonify({"status": "ok", "service": "webapp"})
 
+    app.register_blueprint(auth_bp)
     app.register_blueprint(uploads_bp)
     app.register_blueprint(search_bp)
 
