@@ -28,3 +28,8 @@ class Config:
     INGESTION_POLL_S = float(os.environ.get("INGESTION_POLL_S", "2"))        # frequence de verification
     INGESTION_STABLE_S = int(os.environ.get("INGESTION_STABLE_S", "20"))     # comptage inchange = termine
     WORKER_HEARTBEAT_FILE = os.environ.get("WORKER_HEARTBEAT_FILE", "/run/logwatch/worker_alive")
+
+    # Recherche (LW-54)
+    SEARCH_PAGE_SIZE = int(os.environ.get("SEARCH_PAGE_SIZE", "50"))        # 50 logs par page (cahier)
+    SEARCH_TIMEOUT_S = int(os.environ.get("SEARCH_TIMEOUT_S", "10"))        # delai maximum d'une recherche
+    SEARCH_MAX_RESULT_WINDOW = int(os.environ.get("SEARCH_MAX_RESULT_WINDOW", "10000"))  # limite d'Elasticsearch
