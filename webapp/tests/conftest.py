@@ -28,10 +28,17 @@ class FakeCollection:
         for d in self.docs:
             if all(d.get(k) == v for k, v in flt.items()):
                 d.update(update["$set"])
-                return SimpleNamespace(modified_count=1)
-        return SimpleNamespace(modified_count=0)
+                return SimpleNamespace(modified_count=1, matched_count=1)
+        return SimpleNamespace(modified_count=0, matched_count=0)
 
-    def find(self, flt):
+    def delete_one(self, flt):
+        for i, d in enumerate(self.docs):
+            if all(d.get(k) == v for k, v in flt.items()):
+                del self.docs[i]
+                return SimpleNamespace(deleted_count=1)
+        return SimpleNamespace(deleted_count=0)
+
+    def find(self, flt, projection=None):
         return [d for d in self.docs if all(d.get(k) == v for k, v in flt.items())]
 
     def find_one(self, flt):
@@ -50,6 +57,7 @@ class FakeRedis:
     def __init__(self):
         self.queues = {}
         self.hashes = {}
+        self.sets = {}
         self.values = {}
         self.ttls = {}
         self.fail = None      # echec de lpush uniquement (file d'attente)
@@ -67,6 +75,14 @@ class FakeRedis:
         self._check()
         return dict(self.hashes.get(key, {}))
 
+    def sadd(self, key, member):
+        self._check()
+        self.sets.setdefault(key, set()).add(member)
+
+    def smembers(self, key):
+        self._check()
+        return set(self.sets.get(key, set()))
+
     def expire(self, key, seconds):
         self._check()
         self.ttls[key] = seconds
@@ -74,6 +90,7 @@ class FakeRedis:
     def delete(self, key):
         self._check()
         self.hashes.pop(key, None)
+        self.sets.pop(key, None)
         self.values.pop(key, None)
         self.ttls.pop(key, None)
 
@@ -106,7 +123,7 @@ def attach_fakes(app):
     return app.extensions["files_collection"], app.extensions["redis"]
 
 
-def login_as(client, app, role="analyste", user_id="u_test", username="testeur"):
+def login_as(client, app, role="devops", user_id="u_test", username="testeur"):
     """Ouvre une session directement dans le Redis factice et pose le cookie (sans passer par /login)."""
     sid = "s" * 32
     app.extensions["redis"].hset(f"session:{sid}", {
