@@ -10,7 +10,8 @@ from dataclasses import dataclass
 
 # En-tete exact attendu pour les CSV (doit rester identique a logstash/pipeline/csv.conf)
 CSV_COLUMNS = ["timestamp", "level", "service", "message", "ip", "user", "response_time_ms"]
-ALLOWED_EXTENSIONS = {"csv", "json"}
+ALLOWED_EXTENSIONS = {"csv", "json", "txt"}
+TXT_LINE_FORMAT = "AAAA-MM-JJThh:mm:ssZ NIVEAU service message"
 
 
 class ValidationError(Exception):
@@ -29,17 +30,12 @@ class FileInfo:
 
 
 def check_extension(filename):
-    """Retourne l'extension autorisee (csv ou json) ou leve ValidationError."""
+    """Retourne l'extension autorisee (csv, json ou txt) ou leve ValidationError."""
     ext = filename.rsplit(".", 1)[1].lower() if "." in filename else ""
-    if ext == "txt":
-        raise ValidationError(
-            "unsupported_format",
-            "Le format TXT n'est pas encore pris en charge : utilisez CSV ou JSON.",
-        )
     if ext not in ALLOWED_EXTENSIONS:
         raise ValidationError(
             "unsupported_format",
-            "Extension non autorisee : formats acceptes .csv et .json.",
+            "Extension non autorisee : formats acceptes .csv, .json et .txt.",
         )
     return ext
 
@@ -107,12 +103,45 @@ def _normalize_json(fin, fout):
     return rows
 
 
+def _normalize_txt(fin, fout):
+    """Un log par ligne : "date NIVEAU service message". Converti en CSV (meme pipeline que les CSV)."""
+    writer = csv.writer(fout, lineterminator="\n")
+    writer.writerow(CSV_COLUMNS)
+    rows = 0
+    for number, raw in enumerate(fin, start=1):
+        line = raw.strip()
+        if not line:
+            continue
+        parts = line.split(None, 3)
+        if len(parts) < 4:
+            raise ValidationError(
+                "invalid_txt_row",
+                f"Ligne {number} : format attendu \"{TXT_LINE_FORMAT}\" (4 elements separes par des espaces).",
+            )
+        timestamp, level, service, message = parts
+        writer.writerow([timestamp, level, service, message, "", "", ""])
+        rows += 1
+    if rows == 0:
+        raise ValidationError("empty_file", "Le fichier est vide.")
+    return rows
+
+
+def disk_extension(file_type):
+    """Extension du fichier depose pour Logstash : un TXT est converti en CSV."""
+    return "csv" if file_type == "txt" else file_type
+
+
 def normalize_file(src, dst, file_type):
     """Valide src et ecrit sa version normalisee dans dst. Retourne un FileInfo."""
     try:
         with open(src, "r", encoding="utf-8-sig", newline=None) as fin, \
                 open(dst, "w", encoding="utf-8", newline="\n") as fout:
-            rows = _normalize_csv(fin, fout) if file_type == "csv" else _normalize_json(fin, fout)
+            if file_type == "csv":
+                rows = _normalize_csv(fin, fout)
+            elif file_type == "txt":
+                rows = _normalize_txt(fin, fout)
+            else:
+                rows = _normalize_json(fin, fout)
     except UnicodeDecodeError as exc:
         raise ValidationError("invalid_encoding", "Le fichier doit etre encode en UTF-8.") from exc
     return FileInfo(file_type=file_type, rows=rows)

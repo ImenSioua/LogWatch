@@ -139,7 +139,7 @@ SPEC = {
             "log": {"type": "object", "additionalProperties": True}}},
         "FileItem": {"type": "object", "properties": {
             "file_id": {"type": "string"}, "original_name": {"type": "string"},
-            "file_type": {"type": "string", "enum": ["csv", "json"]}, "size_bytes": {"type": "integer"},
+            "file_type": {"type": "string", "enum": ["csv", "json", "txt"]}, "size_bytes": {"type": "integer"},
             "rows_total": {"type": "integer"}, "status": {"type": "string", "enum": FILE_STATUSES},
             "logs_count": {"type": "integer"}, "error_message": {"type": "string", "nullable": True},
             "uploaded_by": {"type": "string"}, "uploaded_at": {"type": "string", "format": "date-time"}}},
