@@ -67,9 +67,31 @@ def test_extension_refused(client, name):
     assert r.status_code == 400 and r.get_json()["error"] == "unsupported_format"
 
 
-def test_txt_refused_with_clear_message(client):
-    r = post(client, "logs.txt", "x")
-    assert r.status_code == 400 and "TXT" in r.get_json()["message"]
+TXT_OK = ("2026-12-25T09:00:01Z ERROR webapp Connexion refusee, base: indisponible\n"
+          "2026-12-25T09:00:02Z INFO api Requete ok\n")
+
+
+def test_upload_txt_ok_converted_to_csv(client, upload_dir):
+    r = post(client, "logs.txt", TXT_OK)
+    assert r.status_code == 202
+    body = r.get_json()
+    assert body["file_type"] == "txt" and body["rows"] == 2
+    content = (upload_dir / f"{body['file_id']}.csv").read_text()  # depose en CSV pour Logstash
+    assert content.splitlines()[0] == CSV_HEADER.strip()
+    assert content.splitlines()[1] == '2026-12-25T09:00:01Z,ERROR,webapp,"Connexion refusee, base: indisponible",,,'
+    assert [p.name for p in upload_dir.iterdir()] == [f"{body['file_id']}.csv"]
+
+
+def test_txt_bad_line_reports_line_number(client, upload_dir):
+    r = post(client, "logs.txt", TXT_OK + "ligne incomplete\n")
+    body = r.get_json()
+    assert r.status_code == 400 and body["error"] == "invalid_txt_row" and "Ligne 3" in body["message"]
+    assert list(upload_dir.iterdir()) == []
+
+
+def test_txt_empty_after_blank_lines(client):
+    r = post(client, "logs.txt", "\n   \n")
+    assert r.status_code == 400 and r.get_json()["error"] == "empty_file"
 
 
 def test_empty_file(client):

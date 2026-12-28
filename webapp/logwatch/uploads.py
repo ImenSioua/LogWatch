@@ -11,7 +11,7 @@ from werkzeug.utils import secure_filename
 
 from . import storage
 from .auth import UPLOAD_ROLES, role_required
-from .validation import ValidationError, check_extension, normalize_file
+from .validation import ValidationError, check_extension, disk_extension, normalize_file
 
 bp = Blueprint("uploads", __name__)
 log = logging.getLogger("logwatch.uploads")
@@ -39,8 +39,9 @@ def upload():
     upload_dir = current_app.config["UPLOAD_DIR"]
     file_id = uuid.uuid4().hex
     raw_path = os.path.join(upload_dir, f"{file_id}.upload.part")
-    tmp_path = os.path.join(upload_dir, f"{file_id}.{file_type}.part")
-    final_path = os.path.join(upload_dir, f"{file_id}.{file_type}")
+    disk_ext = disk_extension(file_type)  # un TXT est converti en CSV avant Logstash
+    tmp_path = os.path.join(upload_dir, f"{file_id}.{disk_ext}.part")
+    final_path = os.path.join(upload_dir, f"{file_id}.{disk_ext}")
 
     metadata_saved = False
     try:
