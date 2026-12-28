@@ -307,3 +307,6 @@ wtforms==3.3.2 \
     --hash=sha256:2fac992f39102d6268b06e05cdbdf37a7e9b9a4e103916d2dff1d09a080b531d \
     --hash=sha256:49bb51d10b7832d497e758736da4d56f7d129a015db24756f36f28992f175404
     # via flask-wtf
+swagger-ui-bundle==1.1.0 \
+    --hash=sha256:f7526f7bb99923e10594c54247265839bec97e96b0438561ac86faf40d40dd57
+    # via -r requirements.in
