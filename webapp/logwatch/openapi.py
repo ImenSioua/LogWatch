@@ -1,0 +1,158 @@
+"""Specification OpenAPI 3.0 de l'API LogWatch (LW-99/LW-102), servie sur /api/openapi.json."""
+
+LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+FILE_STATUSES = ["pending", "ingesting", "indexed", "failed"]
+
+_ERROR = {"$ref": "#/components/schemas/Error"}
+
+
+def _err(description):
+    return {"description": description, "content": {"application/json": {"schema": _ERROR}}}
+
+
+_COMMON = {
+    "401": _err("Non authentifie (connectez-vous avec POST /login)."),
+    "403": _err("Role insuffisant."),
+    "503": _err("Elasticsearch ou MongoDB indisponible."),
+}
+
+_LOG_PARAMS = [
+    {"name": "q", "in": "query", "description": "Texte libre (500 caracteres max).", "schema": {"type": "string"}},
+    {"name": "level", "in": "query", "description": "Niveaux, separes par des virgules.",
+     "schema": {"type": "string"}, "example": "ERROR,CRITICAL"},
+    {"name": "service", "in": "query", "description": "Services, separes par des virgules.",
+     "schema": {"type": "string"}},
+    {"name": "date_from", "in": "query", "description": "Date minimale (AAAA-MM-JJ ou ISO 8601).",
+     "schema": {"type": "string"}},
+    {"name": "date_to", "in": "query", "description": "Date maximale (AAAA-MM-JJ ou ISO 8601).",
+     "schema": {"type": "string"}},
+    {"name": "sort", "in": "query", "schema": {"type": "string", "enum": ["date", "level", "service"],
+                                                  "default": "date"}},
+    {"name": "order", "in": "query", "schema": {"type": "string", "enum": ["asc", "desc"], "default": "desc"}},
+    {"name": "page", "in": "query", "description": "Page (50 logs par page).",
+     "schema": {"type": "integer", "minimum": 1, "default": 1}},
+]
+
+SPEC = {
+    "openapi": "3.0.3",
+    "info": {
+        "title": "LogWatch API",
+        "version": "1.0.0",
+        "description": (
+            "API REST de LogWatch (monitoring et analyse de logs SaaS). "
+            "Pour tester : 1) GET /csrf-token, 2) POST /login avec le jeton dans l'en-tete X-CSRFToken, "
+            "3) appeler les endpoints /api/v1. Le cookie de session est envoye automatiquement par le navigateur."),
+    },
+    "servers": [{"url": "/"}],
+    "tags": [
+        {"name": "Authentification", "description": "Connexion, deconnexion, utilisateur courant."},
+        {"name": "Logs", "description": "Recherche et detail des logs (Elasticsearch)."},
+        {"name": "Fichiers", "description": "Fichiers televerses (MongoDB)."},
+        {"name": "Statistiques", "description": "Chiffres globaux."},
+    ],
+    "paths": {
+        "/csrf-token": {"get": {
+            "tags": ["Authentification"], "summary": "Obtenir un jeton CSRF",
+            "responses": {"200": {"description": "Jeton a envoyer dans l'en-tete X-CSRFToken.", "content": {
+                "application/json": {"schema": {"type": "object", "properties": {
+                    "csrf_token": {"type": "string"}}}}}}}}},
+        "/login": {"post": {
+            "tags": ["Authentification"], "summary": "Se connecter",
+            "description": "Cree une session (cookie logwatch_sid). 5 echecs consecutifs bloquent le compte 15 minutes.",
+            "parameters": [{"name": "X-CSRFToken", "in": "header", "required": True, "schema": {"type": "string"},
+                            "description": "Valeur obtenue avec GET /csrf-token."}],
+            "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                "type": "object", "required": ["username", "password"],
+                "properties": {"username": {"type": "string"},
+                               "password": {"type": "string", "format": "password"}}}}}},
+            "responses": {
+                "200": {"description": "Connecte.", "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/User"}}}},
+                "400": _err("Identifiants manquants ou jeton CSRF absent."),
+                "401": _err("Identifiants invalides."),
+                "429": _err("Compte temporairement bloque (trop d'echecs)."),
+                "503": _err("Redis ou MongoDB indisponible.")}}},
+        "/logout": {"post": {
+            "tags": ["Authentification"], "summary": "Se deconnecter",
+            "parameters": [{"name": "X-CSRFToken", "in": "header", "required": True, "schema": {"type": "string"}}],
+            "responses": {"200": {"description": "Session fermee."}}}},
+        "/me": {"get": {
+            "tags": ["Authentification"], "summary": "Utilisateur connecte",
+            "responses": {"200": {"description": "Utilisateur courant.", "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/User"}}}}, "401": _COMMON["401"]}}},
+        "/api/v1/logs": {"get": {
+            "tags": ["Logs"], "summary": "Liste paginee des logs",
+            "description": "Memes filtres, tri et pagination que la page de recherche (50 logs par page).",
+            "parameters": _LOG_PARAMS,
+            "responses": {"200": {"description": "Page de logs.", "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/LogPage"}}}},
+                "400": _err("Parametre invalide (invalid_level, invalid_date, invalid_sort, page_too_deep...)."),
+                **_COMMON}}},
+        "/api/v1/logs/{id}": {"get": {
+            "tags": ["Logs"], "summary": "Detail d'un log",
+            "parameters": [{"name": "id", "in": "path", "required": True, "schema": {"type": "string"},
+                            "description": "Identifiant du log (champ id des resultats)."}],
+            "responses": {"200": {"description": "Log complet.", "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/LogDetail"}}}},
+                "404": _err("Log introuvable (log_not_found)."), **_COMMON}}},
+        "/api/v1/files": {"get": {
+            "tags": ["Fichiers"], "summary": "Liste des fichiers televerses",
+            "parameters": [
+                {"name": "status", "in": "query", "schema": {"type": "string", "enum": FILE_STATUSES}},
+                {"name": "date_from", "in": "query", "schema": {"type": "string"},
+                 "description": "Date de televersement minimale (AAAA-MM-JJ)."},
+                {"name": "date_to", "in": "query", "schema": {"type": "string"},
+                 "description": "Date de televersement maximale (AAAA-MM-JJ)."},
+                {"name": "sort", "in": "query", "schema": {
+                    "type": "string", "enum": ["name", "date", "size", "status", "logs"], "default": "date"}},
+                {"name": "order", "in": "query", "schema": {"type": "string", "enum": ["asc", "desc"],
+                                                              "default": "desc"}},
+                {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "default": 1}},
+                {"name": "page_size", "in": "query", "schema": {
+                    "type": "integer", "minimum": 1, "maximum": 100, "default": 20}}],
+            "responses": {"200": {"description": "Page de fichiers.", "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/FilePage"}}}},
+                "400": _err("Parametre invalide (invalid_status, invalid_sort, invalid_date...)."), **_COMMON}}},
+        "/api/v1/stats": {"get": {
+            "tags": ["Statistiques"], "summary": "Statistiques globales",
+            "description": "Jours calcules en UTC ; error_logs = niveaux ERROR et CRITICAL.",
+            "responses": {"200": {"description": "Statistiques.", "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/Stats"}}}}, **_COMMON}}},
+    },
+    "components": {"schemas": {
+        "Error": {"type": "object", "properties": {"error": {"type": "string", "description": "Code d'erreur (ex. not_authenticated, forbidden, service_unavailable)."},
+                                                      "message": {"type": "string"}}},
+        "User": {"type": "object", "properties": {
+            "user_id": {"type": "string"}, "username": {"type": "string"},
+            "role": {"type": "string", "enum": ["devops", "analyste", "admin"]}}},
+        "LogLine": {"type": "object", "properties": {
+            "id": {"type": "string"}, "timestamp": {"type": "string", "format": "date-time"},
+            "level": {"type": "string", "enum": LEVELS}, "service": {"type": "string"},
+            "message": {"type": "string"}}},
+        "LogPage": {"type": "object", "properties": {
+            "total": {"type": "integer"}, "page": {"type": "integer"}, "page_size": {"type": "integer"},
+            "pages": {"type": "integer"}, "took_ms": {"type": "integer"}, "sort": {"type": "string"},
+            "order": {"type": "string"},
+            "results": {"type": "array", "items": {"$ref": "#/components/schemas/LogLine"}}}},
+        "LogDetail": {"type": "object", "properties": {
+            "id": {"type": "string"}, "index": {"type": "string", "example": "logs-saas-2026.11.08"},
+            "log": {"type": "object", "additionalProperties": True}}},
+        "FileItem": {"type": "object", "properties": {
+            "file_id": {"type": "string"}, "original_name": {"type": "string"},
+            "file_type": {"type": "string", "enum": ["csv", "json"]}, "size_bytes": {"type": "integer"},
+            "rows_total": {"type": "integer"}, "status": {"type": "string", "enum": FILE_STATUSES},
+            "logs_count": {"type": "integer"}, "error_message": {"type": "string", "nullable": True},
+            "uploaded_by": {"type": "string"}, "uploaded_at": {"type": "string", "format": "date-time"}}},
+        "FilePage": {"type": "object", "properties": {
+            "total": {"type": "integer"}, "page": {"type": "integer"}, "page_size": {"type": "integer"},
+            "pages": {"type": "integer"}, "sort": {"type": "string"}, "order": {"type": "string"},
+            "files": {"type": "array", "items": {"$ref": "#/components/schemas/FileItem"}}}},
+        "Stats": {"type": "object", "properties": {
+            "generated_at": {"type": "string", "format": "date-time"},
+            "total_logs": {"type": "integer"}, "logs_today": {"type": "integer"},
+            "error_logs": {"type": "integer"}, "files_uploaded": {"type": "integer"},
+            "logs_by_level": {"type": "object", "additionalProperties": {"type": "integer"}},
+            "logs_per_day": {"type": "array", "items": {"type": "object", "properties": {
+                "date": {"type": "string"}, "count": {"type": "integer"}}}}}},
+    }},
+}
