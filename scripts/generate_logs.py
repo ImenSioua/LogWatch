@@ -16,13 +16,13 @@ OUTPUT_FILE = os.path.join("data", "logs", "app.log")
 MAX_COUNT = 100000
 
 SERVICES = ["webapp", "mongodb", "redis", "elasticsearch", "logstash", "nginx"]
-LEVELS = ["DEBUG", "INFO", "WARN", "ERROR", "CRITICAL"]
+LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 WEIGHTS = [10, 60, 15, 12, 3]
 
 MESSAGES = {
     "INFO": ["Requete traitee avec succes", "Utilisateur connecte", "Tache planifiee executee"],
     "DEBUG": ["Lecture du cache", "Verification de la configuration"],
-    "WARN": ["Temps de reponse eleve", "Utilisation memoire elevee", "Tentative de connexion echouee"],
+    "WARNING": ["Temps de reponse eleve", "Utilisation memoire elevee", "Tentative de connexion echouee"],
     "ERROR": ["Connexion a la base refusee", "Timeout de la requete", "Erreur interne du serveur"],
     "CRITICAL": ["Service indisponible", "Espace disque insuffisant"],
 }
