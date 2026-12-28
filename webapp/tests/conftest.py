@@ -7,6 +7,38 @@ from pymongo.errors import DuplicateKeyError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+def _matches(doc, flt):
+    for key, cond in flt.items():
+        value = doc.get(key)
+        if isinstance(cond, dict):
+            if "$gte" in cond and not (value is not None and value >= cond["$gte"]):
+                return False
+            if "$lte" in cond and not (value is not None and value <= cond["$lte"]):
+                return False
+            if "$lt" in cond and not (value is not None and value < cond["$lt"]):
+                return False
+        elif value != cond:
+            return False
+    return True
+
+
+class FakeCursor(list):
+    """Resultat de find() : une liste avec sort/skip/limit comme un curseur MongoDB."""
+
+    def sort(self, key, direction=1):
+        keys = key if isinstance(key, list) else [(key, direction)]
+        result = list(self)
+        for field, way in reversed(keys):
+            result.sort(key=lambda d, f=field: (d.get(f) is None, d.get(f)), reverse=(way == -1))
+        return FakeCursor(result)
+
+    def skip(self, n):
+        return FakeCursor(self[n:])
+
+    def limit(self, n):
+        return FakeCursor(self[:n])
+
+
 class FakeCollection:
     """Collection MongoDB en memoire (les tests n'ont besoin d'aucun service)."""
 
@@ -26,24 +58,27 @@ class FakeCollection:
 
     def update_one(self, flt, update):
         for d in self.docs:
-            if all(d.get(k) == v for k, v in flt.items()):
+            if _matches(d, flt):
                 d.update(update["$set"])
                 return SimpleNamespace(modified_count=1, matched_count=1)
         return SimpleNamespace(modified_count=0, matched_count=0)
 
     def delete_one(self, flt):
         for i, d in enumerate(self.docs):
-            if all(d.get(k) == v for k, v in flt.items()):
+            if _matches(d, flt):
                 del self.docs[i]
                 return SimpleNamespace(deleted_count=1)
         return SimpleNamespace(deleted_count=0)
 
     def find(self, flt, projection=None):
-        return [d for d in self.docs if all(d.get(k) == v for k, v in flt.items())]
+        return FakeCursor(d for d in self.docs if _matches(d, flt))
+
+    def count_documents(self, flt):
+        return len([d for d in self.docs if _matches(d, flt)])
 
     def find_one(self, flt):
         for d in self.docs:
-            if all(d.get(k) == v for k, v in flt.items()):
+            if _matches(d, flt):
                 return d
         return None
 
@@ -153,7 +188,8 @@ class FakeES:
 class FakeSearchES:
     """Elasticsearch en memoire pour GET /search : memorise l'appel et renvoie une reponse fixe."""
 
-    def __init__(self, hits=None, total=None):
+    def __init__(self, hits=None, total=None, aggregations=None):
+        self.aggregations = aggregations
         self.hits = hits or []
         self.total = len(self.hits) if total is None else total
         self.calls = []
@@ -168,7 +204,10 @@ class FakeSearchES:
         if self.fail:
             raise self.fail
         self.calls.append(kwargs)
-        return {"took": 7, "hits": {"total": {"value": self.total, "relation": "eq"}, "hits": self.hits}}
+        body = {"took": 7, "hits": {"total": {"value": self.total, "relation": "eq"}, "hits": self.hits}}
+        if self.aggregations is not None:
+            body["aggregations"] = self.aggregations
+        return body
 
 
 def make_hit(i, level="INFO", service="api"):
