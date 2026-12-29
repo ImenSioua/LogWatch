@@ -92,3 +92,11 @@ def results_page():
     return render_template("results.html", page_size=cfg["SEARCH_PAGE_SIZE"],
                            max_page=cfg["SEARCH_MAX_RESULT_WINDOW"] // cfg["SEARCH_PAGE_SIZE"],
                            export_max=cfg["EXPORT_MAX_ROWS"])
+
+
+@bp.get("/kibana")
+@page_login_required
+def kibana_page():
+    cfg = current_app.config
+    base = cfg["KIBANA_URL"].rstrip("/")
+    return render_template("kibana.html", kibana_url=base, kibana_embed_url=base + cfg["KIBANA_EMBED_PATH"])

@@ -33,6 +33,7 @@ class Config:
     SEARCH_PAGE_SIZE = int(os.environ.get("SEARCH_PAGE_SIZE", "50"))        # 50 logs par page (cahier)
     SEARCH_TIMEOUT_S = int(os.environ.get("SEARCH_TIMEOUT_S", "10"))        # delai maximum d'une recherche
     KIBANA_URL = os.environ.get("KIBANA_URL", "http://localhost:5601")        # lien du bouton "Ouvrir Kibana"
+    KIBANA_EMBED_PATH = os.environ.get("KIBANA_EMBED_PATH", "/app/dashboards")  # page Kibana affichee dans l'iframe (LW-92)
     EXPORT_MAX_ROWS = int(os.environ.get("EXPORT_MAX_ROWS", "10000"))      # lignes max d'un export CSV
     SEARCH_MAX_RESULT_WINDOW = int(os.environ.get("SEARCH_MAX_RESULT_WINDOW", "10000"))  # limite d'Elasticsearch
 

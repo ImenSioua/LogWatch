@@ -216,3 +216,34 @@ def test_menu_shows_search_link(client):
     form_login(client)
     page = client.get("/").data.decode()
     assert ">Recherche<" in page
+
+
+def test_kibana_page_embeds_kibana(client):
+    form_login(client)
+    r = client.get("/kibana")
+    page = r.data.decode()
+    assert r.status_code == 200
+    assert '<iframe' in page
+    assert 'src="http://localhost:5601/app/dashboards"' in page
+    assert 'title="Kibana"' in page
+    assert 'target="_blank" rel="noopener noreferrer"' in page
+    assert "<script>" not in page
+
+
+def test_kibana_page_requires_login(client):
+    r = client.get("/kibana", headers=HTML)
+    assert r.status_code == 302
+    assert r.headers["Location"].startswith("/login")
+
+
+def test_kibana_url_is_configurable(app, client):
+    app.config["KIBANA_URL"] = "http://kibana.example:5601/"
+    app.config["KIBANA_EMBED_PATH"] = "/app/dashboards#/view/abc"
+    form_login(client)
+    page = client.get("/kibana").data.decode()
+    assert 'src="http://kibana.example:5601/app/dashboards#/view/abc"' in page
+
+
+def test_menu_shows_kibana_link(client):
+    form_login(client)
+    assert ">Kibana<" in client.get("/").data.decode()
