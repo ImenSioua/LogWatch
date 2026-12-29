@@ -100,3 +100,9 @@ def kibana_page():
     cfg = current_app.config
     base = cfg["KIBANA_URL"].rstrip("/")
     return render_template("kibana.html", kibana_url=base, kibana_embed_url=base + cfg["KIBANA_EMBED_PATH"])
+
+
+@bp.get("/fichiers")
+@page_login_required
+def files_page():
+    return render_template("files.html")

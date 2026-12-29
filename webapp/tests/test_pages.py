@@ -123,7 +123,8 @@ def test_menu_lists_only_existing_pages(client):
     page = client.get("/").data.decode()
     assert ">Accueil<" in page
     assert 'aria-current="page"' in page
-    assert ">Fichiers<" not in page  # la page n'existe pas encore : pas de lien mort
+    for label in ("Accueil", "Upload", "Recherche", "Fichiers", "Kibana"):
+        assert f">{label}<" in page
     assert "Documentation de l'API" in page
     assert "Role : Administrateur" in page
 
@@ -247,3 +248,21 @@ def test_kibana_url_is_configurable(app, client):
 def test_menu_shows_kibana_link(client):
     form_login(client)
     assert ">Kibana<" in client.get("/").data.decode()
+
+
+def test_files_page_structure(client):
+    form_login(client)
+    r = client.get("/fichiers")
+    page = r.data.decode()
+    assert r.status_code == 200
+    for needle in ('id="f-status"', 'id="f-from"', 'id="f-to"', 'id="files-body"', 'id="pager"',
+                   'data-key="name"', 'data-key="date"', 'data-key="size"', 'data-key="status"', 'data-key="logs"',
+                   'js/common.js', 'js/files.js', "En attente"):
+        assert needle in page
+    assert "<script>" not in page
+
+
+def test_files_page_requires_login_and_is_in_menu(client):
+    assert client.get("/fichiers", headers=HTML).status_code == 302
+    form_login(client)
+    assert ">Fichiers<" in client.get("/").data.decode()
