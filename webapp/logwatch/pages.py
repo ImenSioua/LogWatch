@@ -6,7 +6,7 @@ from flask import Blueprint, current_app, g, redirect, render_template, request,
 from flask_wtf.csrf import generate_csrf
 from redis.exceptions import RedisError
 
-from .auth import COOKIE_NAME, load_session
+from .auth import COOKIE_NAME, UPLOAD_ROLES, load_session
 from .webutil import safe_next
 
 bp = Blueprint("pages", __name__)
@@ -68,3 +68,11 @@ def login_form():
 @page_login_required
 def home():
     return render_template("home.html", kibana_url=current_app.config["KIBANA_URL"])
+
+
+@bp.get("/upload")
+@page_login_required
+def upload_page():
+    cfg = current_app.config
+    return render_template("upload.html", can_upload=g.user["role"] in UPLOAD_ROLES,
+                           max_mb=cfg["MAX_UPLOAD_SIZE_MB"])
