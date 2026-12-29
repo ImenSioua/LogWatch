@@ -3,7 +3,7 @@ import logging
 import re
 import uuid
 
-from flask import Flask, g, jsonify, request
+from flask import Flask, g, jsonify, render_template, request
 from flask_wtf.csrf import CSRFProtect, generate_csrf
 
 from .api import bp as api_bp
@@ -12,10 +12,12 @@ from .clients import check_all
 from .config import Config
 from .docs import bp as docs_bp
 from .logging_config import setup_logging
+from .pages import bp as pages_bp
 from .search import bp as search_bp
 from .storage import ensure_all_indexes
 from .uploads import bp as uploads_bp
 from .users import bp as users_bp
+from .webutil import wants_html
 
 TRACE_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 csrf = CSRFProtect()
@@ -41,10 +43,6 @@ def create_app(test_config=None, run_startup_checks=True):
         response.headers["X-Trace-Id"] = g.get("trace_id", "-")
         return response
 
-    @app.get("/")
-    def index():
-        return "Hello LogWatch !"
-
     @app.get("/csrf-token")
     def csrf_token():
         # Jeton CSRF pour les clients non navigateur (curl, Postman) : a renvoyer
@@ -57,6 +55,7 @@ def create_app(test_config=None, run_startup_checks=True):
 
     app.register_blueprint(api_bp)
     app.register_blueprint(docs_bp)
+    app.register_blueprint(pages_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(uploads_bp)
     app.register_blueprint(search_bp)
@@ -64,6 +63,9 @@ def create_app(test_config=None, run_startup_checks=True):
 
     @app.errorhandler(404)
     def not_found(_e):
+        if wants_html():
+            return render_template("error.html", code=404, title="Page introuvable",
+                                   message="La page demandee n'existe pas."), 404
         return jsonify({"error": "not_found", "message": "Ressource introuvable"}), 404
 
     @app.errorhandler(405)

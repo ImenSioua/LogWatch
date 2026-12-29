@@ -1,0 +1,61 @@
+/* Design system LogWatch (maquettes, partie C.2) : bleu marine, bleu d'action, vert/orange/rouge d'etat */
+:root {
+  --lw-navy: #1f3a5f;
+  --lw-blue: #2e6fba;
+  --lw-green: #2e8b57;
+  --lw-orange: #e8833a;
+  --lw-red: #d32f2f;
+  --lw-accent: #f5c26b;
+  --lw-bg-soft: #eaf1fb;
+  --bs-body-font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --bs-body-font-size: 0.95rem;
+  --bs-primary: var(--lw-blue);
+  --bs-primary-rgb: 46, 111, 186;
+  --bs-link-color: var(--lw-blue);
+}
+
+body { background-color: #ffffff; color: #212b36; }
+
+/* Barre de navigation (marine) */
+.lw-navbar { background-color: var(--lw-navy); }
+.lw-brand { font-size: 1.5rem; font-weight: 700; letter-spacing: 0.01em; }
+.lw-navbar .nav-link { color: #ffffff; font-weight: 500; }
+.lw-navbar .nav-link:hover { color: var(--lw-accent); }
+.lw-navbar .nav-link.active { color: var(--lw-accent); font-weight: 700; }
+
+/* Boutons */
+.btn-primary { --bs-btn-bg: var(--lw-blue); --bs-btn-border-color: var(--lw-blue);
+  --bs-btn-hover-bg: #255d9c; --bs-btn-hover-border-color: #255d9c;
+  --bs-btn-active-bg: #1f4f86; --bs-btn-active-border-color: #1f4f86; font-weight: 600; }
+.btn-success { --bs-btn-bg: var(--lw-green); --bs-btn-border-color: var(--lw-green);
+  --bs-btn-hover-bg: #26774a; --bs-btn-hover-border-color: #26774a; font-weight: 600; }
+
+/* Titres, fil d'Ariane, cartes */
+.lw-title { color: var(--lw-navy); font-weight: 700; }
+.lw-crumb { color: #6b7785; font-size: 0.9rem; }
+.lw-card { border: 1px solid #d5dde8; border-radius: 0.5rem; box-shadow: 0 2px 8px rgba(31, 58, 95, 0.08); }
+.lw-card-header { background-color: var(--lw-navy); color: #ffffff; font-weight: 600; border-radius: 0.5rem 0.5rem 0 0 !important; }
+
+/* Cartes de statistiques (page d'accueil) */
+.lw-kpi { border: 2px solid var(--lw-blue); background-color: var(--lw-bg-soft); border-radius: 0.4rem;
+  text-align: center; padding: 0.9rem 0.5rem; height: 100%; }
+.lw-kpi-value { font-size: 2rem; font-weight: 700; color: var(--lw-navy); line-height: 1.1; }
+.lw-kpi-label { color: #3d4b5c; }
+
+/* Tableaux et niveaux de log */
+.table > thead th { background-color: #dde3ee; color: var(--lw-navy); }
+.lw-level { font-weight: 600; }
+.table .lw-level-DEBUG { color: #6b7785; }
+.table .lw-level-INFO { color: var(--lw-blue); }
+.table .lw-level-WARNING { color: var(--lw-orange); }
+.table .lw-level-ERROR { color: var(--lw-red); }
+.table .lw-level-CRITICAL { color: #8b0000; }
+
+/* Pied de page */
+.lw-footer { background-color: #eef1f6; color: #5b6673; border-top: 1px solid #d5dde8; }
+h1.lw-title { font-size: 1.6rem; }
+
+/* Page d'accueil : panneaux de graphiques */
+.lw-panel { border: 2px solid #c9d3e0; border-radius: 0.4rem; padding: 0.75rem 1rem; height: 100%; background: #ffffff; }
+.lw-panel-title, .lw-section-title { font-size: 1.05rem; font-weight: 700; color: var(--lw-navy); }
+.lw-chart { position: relative; height: 260px; }

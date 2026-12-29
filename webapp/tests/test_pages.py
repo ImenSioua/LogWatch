@@ -1,0 +1,129 @@
+"""Tests des pages web : connexion, accueil, mise en page, page 404 (LW-85)."""
+import pytest
+from conftest import FakeCollection, FakeRedis, login_as
+
+from logwatch import create_app
+from logwatch.auth import create_user
+from logwatch.webutil import safe_next
+
+PASSWORD = "mot-de-passe-solide"
+HTML = {"Accept": "text/html,application/xhtml+xml"}
+
+
+@pytest.fixture
+def app():
+    app = create_app({"TESTING": True, "SECRET_KEY": "t", "WTF_CSRF_ENABLED": False}, run_startup_checks=False)
+    app.extensions["users_collection"] = FakeCollection()
+    app.extensions["redis"] = FakeRedis()
+    with app.app_context():
+        create_user("imen", PASSWORD, "admin", "imen@example.com")
+    return app
+
+
+@pytest.fixture
+def client(app):
+    return app.test_client()
+
+
+def form_login(client, password=PASSWORD, next_url=""):
+    return client.post("/login", data={"username": "imen", "password": password, "next": next_url}, headers=HTML)
+
+
+def test_login_page_is_public_and_has_form(client):
+    r = client.get("/login")
+    assert r.status_code == 200
+    page = r.data.decode()
+    assert 'name="username"' in page and 'name="password"' in page and 'name="csrf_token"' in page
+    assert "bootstrap.min.css" in page and 'name="viewport"' in page  # responsive
+
+
+def test_home_requires_session(client):
+    r = client.get("/")
+    assert r.status_code == 302 and r.headers["Location"].startswith("/login")
+
+
+def test_form_login_redirects_home_and_opens_session(client):
+    r = form_login(client)
+    assert r.status_code == 302 and r.headers["Location"] == "/"
+    home = client.get("/")
+    assert home.status_code == 200
+    page = home.data.decode()
+    assert "Dashboard" in page and "Administrateur" in page
+    assert "Deconnexion" in page and "IT Business School" in page  # menu et pied de page
+
+
+def test_form_login_wrong_password_shows_error(client):
+    r = form_login(client, password="faux-faux-faux")
+    assert r.status_code == 401 and "Identifiants incorrects." in r.data.decode()
+    assert "logwatch_sid" not in r.headers.get("Set-Cookie", "")
+
+
+def test_login_redirects_back_to_requested_page(client):
+    r = form_login(client, next_url="/api/docs")
+    assert r.headers["Location"] == "/api/docs"
+
+
+@pytest.mark.parametrize("target", ["https://evil.example/", "//evil.example", "javascript:alert(1)", "/\\evil", ""])
+def test_open_redirect_is_refused(client, target):
+    assert safe_next(target) is None
+    assert form_login(client, next_url=target).headers["Location"] == "/"
+
+
+def test_safe_next_accepts_internal_path():
+    assert safe_next("/search?level=ERROR") == "/search?level=ERROR"
+
+
+def test_logged_in_user_skips_login_page(client):
+    form_login(client)
+    r = client.get("/login")
+    assert r.status_code == 302 and r.headers["Location"] == "/"
+
+
+def test_logout_form_redirects_to_login(client):
+    form_login(client)
+    r = client.post("/logout", headers=HTML)
+    assert r.status_code == 302 and r.headers["Location"].endswith("/login")
+    assert client.get("/").status_code == 302
+
+
+def test_json_login_still_returns_json(client):
+    r = client.post("/login", json={"username": "imen", "password": PASSWORD})
+    assert r.status_code == 200 and r.get_json()["role"] == "admin"
+    assert client.post("/login", json={"username": "imen", "password": "x"}).get_json()["error"] == "invalid_credentials"
+
+
+def test_404_page_for_browser_json_for_api(client, app):
+    login_as(client, app)
+    page = client.get("/n-existe-pas", headers=HTML)
+    assert page.status_code == 404 and "Page introuvable" in page.data.decode()
+    api = client.get("/n-existe-pas")
+    assert api.status_code == 404 and api.get_json()["error"] == "not_found"
+
+
+def test_static_bootstrap_is_served_locally(client):
+    assert client.get("/static/vendor/bootstrap/bootstrap.min.css").status_code == 200
+    assert client.get("/static/vendor/bootstrap/bootstrap.bundle.min.js").status_code == 200
+
+
+def test_menu_lists_only_existing_pages(client):
+    form_login(client)
+    page = client.get("/").data.decode()
+    assert ">Accueil<" in page and 'aria-current="page"' in page
+    assert ">Upload<" not in page  # la page n'existe pas encore : pas de lien mort
+    assert "Documentation de l'API" in page and "Role : Administrateur" in page
+
+
+def test_home_dashboard_structure(client):
+    form_login(client)
+    page = client.get("/").data.decode()
+    for element in ("kpi-total", "kpi-today", "kpi-errors", "kpi-files", "chart-days", "chart-levels", "latest-logs"):
+        assert f'id="{element}"' in page
+    assert "chart.umd.js" in page and "dashboard.js" in page
+    assert "<script>" not in page  # aucun script integre : tout vient de fichiers statiques
+    assert 'href="http://localhost:5601"' in page and "Ouvrir Kibana" in page
+    assert "Uploader des logs" not in page  # la page d'upload n'existe pas encore
+
+
+def test_dashboard_assets_are_served(client):
+    assert client.get("/static/js/dashboard.js").status_code == 200
+    assert client.get("/static/vendor/chartjs/chart.umd.js").status_code == 200
