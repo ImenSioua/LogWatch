@@ -9,7 +9,7 @@
   var numberFormat = new Intl.NumberFormat("fr-FR");
   var params = new URLSearchParams(window.location.search);
   var state = {
-    page: Math.max(1, parseInt(params.get("page"), 10) || 1),
+    page: Math.max(1, Number.parseInt(params.get("page"), 10) || 1),
     sort: params.get("sort") || "date",
     order: params.get("order") || "desc"
   };
