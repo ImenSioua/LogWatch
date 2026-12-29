@@ -1,0 +1,70 @@
+"""Pages web (LW-85) : mise en page commune, connexion, accueil. Les pages sont protegees par la session Redis."""
+import logging
+from functools import wraps
+
+from flask import Blueprint, current_app, g, redirect, render_template, request, url_for
+from flask_wtf.csrf import generate_csrf
+from redis.exceptions import RedisError
+
+from .auth import COOKIE_NAME, load_session
+from .webutil import safe_next
+
+bp = Blueprint("pages", __name__)
+log = logging.getLogger("logwatch.pages")
+
+# Menu des maquettes : Accueil, Upload, Recherche, Fichiers, Historique, Kibana.
+# Un lien n'apparait que si sa page existe (il s'ajoute tout seul quand le ticket de la page est livre).
+NAV_ITEMS = (
+    ("home", "Accueil", "pages.home"),
+    ("upload", "Upload", "pages.upload_page"),
+    ("search", "Recherche", "pages.search_page"),
+    ("files", "Fichiers", "pages.files_page"),
+    ("history", "Historique", "pages.history_page"),
+    ("kibana", "Kibana", "pages.kibana_page"),
+)
+
+ROLE_LABELS = {"devops": "DevOps", "analyste": "Analyste", "admin": "Administrateur"}
+
+
+def page_login_required(view):
+    """Protege une page : sans session, redirection vers /login (retour vers la page demandee ensuite)."""
+
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        try:
+            user = load_session(request.cookies.get(COOKIE_NAME))
+        except RedisError:
+            log.error("Redis indisponible pendant la verification de session", exc_info=True)
+            return render_template("error.html", code=503, title="Service indisponible",
+                                   message="Le service est temporairement indisponible, reessayez dans un instant."), 503
+        if user is None:
+            target = request.full_path if request.query_string else request.path
+            return redirect(url_for("pages.login_form", next=target))
+        g.user = user
+        return view(*args, **kwargs)
+
+    return wrapper
+
+
+@bp.app_context_processor
+def inject_globals():
+    user = g.get("user")
+    nav = [(key, label, endpoint) for key, label, endpoint in NAV_ITEMS if endpoint in current_app.view_functions]
+    return {"has_page": lambda endpoint: endpoint in current_app.view_functions, "nav_items": nav, "current_user": user, "role_label": ROLE_LABELS.get(user["role"], user["role"]) if user else None,
+            "csrf_token": generate_csrf}
+
+
+@bp.get("/login")
+def login_form():
+    try:
+        if load_session(request.cookies.get(COOKIE_NAME)) is not None:
+            return redirect(safe_next(request.args.get("next")) or url_for("pages.home"))
+    except RedisError:
+        pass  # la page de connexion reste affichee ; l'erreur apparaitra a l'envoi du formulaire
+    return render_template("login.html", next_url=safe_next(request.args.get("next")) or "", error=None, username="")
+
+
+@bp.get("/")
+@page_login_required
+def home():
+    return render_template("home.html", kibana_url=current_app.config["KIBANA_URL"])

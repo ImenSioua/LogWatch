@@ -12,12 +12,13 @@ import uuid
 from datetime import datetime, timezone
 from functools import wraps
 
-from flask import Blueprint, current_app, g, jsonify, request
+from flask import Blueprint, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 from pymongo.errors import DuplicateKeyError, PyMongoError
 from redis.exceptions import RedisError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import storage
+from .webutil import safe_next, wants_html
 
 bp = Blueprint("auth", __name__)
 log = logging.getLogger("logwatch.auth")
@@ -229,30 +230,42 @@ def _register_failure(redis, username):
         redis.expire(key, current_app.config["LOGIN_LOCK_S"])
 
 
+def _login_failed(code, message, status, username=""):
+    """Reponse d'echec : page de connexion pour un navigateur, JSON pour les autres clients."""
+    if wants_html():
+        return render_template("login.html", error=message, username=username,
+                               next_url=safe_next(request.form.get("next")) or ""), status
+    return _error(code, message, status)
+
+
 @bp.post("/login")
 def login():
     username, password = _credentials()
     if not username or not password:
-        return _error("missing_credentials", "Nom d'utilisateur et mot de passe requis.", 400)
+        return _login_failed("missing_credentials", "Nom d'utilisateur et mot de passe requis.", 400, username)
     try:
         redis = storage.redis_client()
         if _is_locked(redis, username):
             log.warning("Connexion bloquee (trop d'echecs)", extra={"context": {"username": username}})
-            return _error("too_many_attempts", "Trop de tentatives : reessayez dans quelques minutes.", 429)
+            return _login_failed("too_many_attempts",
+                                 "Trop de tentatives : reessayez dans quelques minutes.", 429, username)
         user = storage.users_collection().find_one({"username": username})
         password_ok = check_password_hash(user["password_hash"] if user else _DUMMY_HASH, password)
         if user is None or not password_ok:
             _register_failure(redis, username)
             log.warning("Connexion refusee", extra={"context": {"username": username}})
-            return _error("invalid_credentials", "Identifiants incorrects.", 401)
+            return _login_failed("invalid_credentials", "Identifiants incorrects.", 401, username)
         redis.delete(_fail_key(username))
         sid = open_session(user)
     except (PyMongoError, RedisError):
         log.error("Service indisponible pendant la connexion", exc_info=True)
-        return _error("service_unavailable", "Service temporairement indisponible, reessayez.", 503)
+        return _login_failed("service_unavailable", "Service temporairement indisponible, reessayez.", 503, username)
 
     log.info("Connexion reussie", extra={"context": {"username": username, "role": user["role"]}})
-    response = jsonify({"user_id": user["user_id"], "username": user["username"], "role": user["role"]})
+    if wants_html():
+        response = redirect(safe_next(request.form.get("next")) or url_for("pages.home"))
+    else:
+        response = jsonify({"user_id": user["user_id"], "username": user["username"], "role": user["role"]})
     response.set_cookie(
         COOKIE_NAME, sid,
         max_age=current_app.config["SESSION_TTL_S"],
@@ -270,7 +283,11 @@ def logout():
     except RedisError:
         log.error("Redis indisponible pendant la deconnexion", exc_info=True)
         return _error("service_unavailable", "Service temporairement indisponible, reessayez.", 503)
-    response = jsonify({"message": "Deconnecte."})
+    if wants_html():
+        flash("Vous etes deconnecte.", "success")
+        response = redirect(url_for("pages.login_form"))
+    else:
+        response = jsonify({"message": "Deconnecte."})
     response.delete_cookie(COOKIE_NAME)
     return response
 

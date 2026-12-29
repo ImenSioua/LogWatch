@@ -19,8 +19,9 @@ def test_health(client):
     assert r.get_json() == {"status": "ok", "service": "webapp"}
 
 
-def test_index(client):
-    assert client.get("/").data == b"Hello LogWatch !"
+def test_index_redirects_to_login_without_session(client):
+    r = client.get("/")
+    assert r.status_code == 302 and r.headers["Location"].startswith("/login")
 
 
 def test_trace_id_generated(client):

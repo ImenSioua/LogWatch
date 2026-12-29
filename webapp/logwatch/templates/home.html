@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% set nav_active = 'home' %}
+{% block title %}Accueil{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="Fil d'Ariane" class="lw-crumb mb-2">Accueil &rsaquo; Dashboard</nav>
+{% endblock %}
+{% block content %}
+<div id="dash-error" class="alert alert-danger d-none" role="alert"></div>
+
+<section class="row g-3 mb-3" aria-label="Statistiques globales">
+  <div class="col-6 col-lg-3"><div class="lw-kpi"><div class="lw-kpi-value" id="kpi-total">&hellip;</div><div class="lw-kpi-label">Total logs index&eacute;s</div></div></div>
+  <div class="col-6 col-lg-3"><div class="lw-kpi"><div class="lw-kpi-value" id="kpi-today">&hellip;</div><div class="lw-kpi-label">Logs aujourd'hui</div></div></div>
+  <div class="col-6 col-lg-3"><div class="lw-kpi"><div class="lw-kpi-value" id="kpi-errors">&hellip;</div><div class="lw-kpi-label">Erreurs (ERROR/CRITICAL)</div></div></div>
+  <div class="col-6 col-lg-3"><div class="lw-kpi"><div class="lw-kpi-value" id="kpi-files">&hellip;</div><div class="lw-kpi-label">Fichiers upload&eacute;s</div></div></div>
+</section>
+
+<section class="row g-3 mb-3" aria-label="Graphiques">
+  <div class="col-12 col-lg-8">
+    <div class="lw-panel">
+      <h2 class="lw-panel-title">&Eacute;volution des logs (7 derniers jours)</h2>
+      <div class="lw-chart" role="img" aria-label="Logs par jour"><canvas id="chart-days"></canvas></div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-4">
+    <div class="lw-panel">
+      <h2 class="lw-panel-title">R&eacute;partition par niveau</h2>
+      <div class="lw-chart" role="img" aria-label="Logs par niveau"><canvas id="chart-levels"></canvas></div>
+    </div>
+  </div>
+</section>
+
+<section class="row g-3" aria-label="Derniers logs et acc&egrave;s rapides">
+  <div class="col-12 col-lg-9">
+    <h2 class="lw-section-title">Derniers logs</h2>
+    <div class="table-responsive">
+      <table class="table table-sm table-bordered align-middle mb-1">
+        <thead><tr><th>Date/Heure</th><th>Niveau</th><th>Service</th><th>Message</th></tr></thead>
+        <tbody id="latest-logs"><tr><td colspan="4" class="text-muted text-center">Chargement&hellip;</td></tr></tbody>
+      </table>
+    </div>
+    <p class="small text-muted mb-0">Mise &agrave; jour automatique toutes les 30 secondes &mdash; derni&egrave;re mise &agrave; jour : <span id="last-update">&hellip;</span></p>
+  </div>
+  <div class="col-12 col-lg-3">
+    <h2 class="lw-section-title">Acc&egrave;s rapides</h2>
+    <div class="d-grid gap-2">
+      {% if has_page('pages.upload_page') %}<a class="btn btn-primary" href="{{ url_for('pages.upload_page') }}">Uploader des logs</a>{% endif %}
+      {% if has_page('pages.search_page') %}<a class="btn btn-primary" href="{{ url_for('pages.search_page') }}">Rechercher</a>{% endif %}
+      <a class="btn btn-primary" href="{{ kibana_url }}" target="_blank" rel="noopener noreferrer">Ouvrir Kibana</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

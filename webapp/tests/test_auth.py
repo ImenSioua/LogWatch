@@ -206,7 +206,7 @@ def test_logout_without_session_is_harmless(client):
 
 # ---------- pages publiques / protegees ----------
 
-@pytest.mark.parametrize("path", ["/", "/health", "/csrf-token"])
+@pytest.mark.parametrize("path", ["/login", "/health", "/csrf-token"])
 def test_public_routes_need_no_login(client, path):
     assert client.get(path).status_code == 200
 
