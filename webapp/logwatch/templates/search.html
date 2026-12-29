@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% set nav_active = 'search' %}
+{% block title %}Recherche{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="Fil d'Ariane" class="lw-crumb mb-2">Accueil &rsaquo; Recherche</nav>
+{% endblock %}
+{% block content %}
+<form id="search-form" method="get" action="{{ url_for('pages.results_page') }}" autocomplete="off">
+  <div class="row g-2 mb-3">
+    <div class="col-12 col-md">
+      <label class="visually-hidden" for="q">Texte libre</label>
+      <input type="search" class="form-control form-control-lg" id="q" name="q" maxlength="200"
+             placeholder="Rechercher dans les logs (texte libre)&hellip;">
+    </div>
+    <div class="col-12 col-md-auto d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-lg">Rechercher</button>
+      <button type="reset" class="btn btn-secondary btn-lg" id="btn-reset">Reset</button>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-12 col-sm-6 col-lg-3">
+      <span class="form-label fw-bold d-block" id="level-label">Niveau</span>
+      <div class="dropdown">
+        <button type="button" class="form-select text-start w-100" id="level-btn" data-bs-toggle="dropdown"
+                data-bs-auto-close="outside" aria-expanded="false" aria-describedby="level-label">Tous</button>
+        <div class="dropdown-menu p-2 w-100" id="level-menu" aria-labelledby="level-btn">
+          {% for lvl in levels %}
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="level" value="{{ lvl }}" id="level-{{ lvl }}">
+            <label class="form-check-label" for="level-{{ lvl }}">{{ lvl }}</label>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3">
+      <span class="form-label fw-bold d-block" id="service-label">Service</span>
+      <div class="dropdown">
+        <button type="button" class="form-select text-start w-100" id="service-btn" data-bs-toggle="dropdown"
+                data-bs-auto-close="outside" aria-expanded="false" aria-describedby="service-label">Tous</button>
+        <div class="dropdown-menu p-2 w-100" id="service-menu" aria-labelledby="service-btn">
+          <span class="small text-muted">Chargement&hellip;</span>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <label class="form-label fw-bold" for="date_from">Du</label>
+      <input type="date" class="form-control" id="date_from" name="date_from">
+    </div>
+    <div class="col-6 col-lg-3">
+      <label class="form-label fw-bold" for="date_to">Au</label>
+      <input type="date" class="form-control" id="date_to" name="date_to">
+    </div>
+  </div>
+  <div id="search-error" class="alert alert-danger d-none" role="alert"></div>
+</form>
+
+<h2 class="lw-section-title">Derni&egrave;res recherches</h2>
+<div class="d-flex flex-wrap gap-2 mb-2" id="recent-searches">
+  <span class="small text-muted">Chargement&hellip;</span>
+</div>
+<p class="small text-muted">Astuce : combinez texte libre et filtres. Les recherches sont sauvegard&eacute;es dans MongoDB. Les r&eacute;sultats s'affichent sur la page &laquo; R&eacute;sultats &raquo;.</p>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/search.js') }}"></script>
+{% endblock %}

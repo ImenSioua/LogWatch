@@ -174,6 +174,13 @@ def test_next_pages_are_not_saved_again(client, app):
     assert len(app.history.docs) == 1
 
 
+def test_sort_change_is_not_saved_again(client, app):
+    client.get("/search?q=x")
+    client.get("/search?q=x&sort=level&order=asc")
+    client.get("/search?q=x&order=asc")
+    assert len(app.history.docs) == 1
+
+
 def test_refused_or_failed_search_is_not_saved(client, app):
     client.get("/search?level=FATAL")
     app.es.fail = EsConnectionError("es down")
