@@ -123,7 +123,7 @@ def test_menu_lists_only_existing_pages(client):
     page = client.get("/").data.decode()
     assert ">Accueil<" in page
     assert 'aria-current="page"' in page
-    assert ">Upload<" not in page  # la page n'existe pas encore : pas de lien mort
+    assert ">Recherche<" not in page  # la page n'existe pas encore : pas de lien mort
     assert "Documentation de l'API" in page
     assert "Role : Administrateur" in page
 
@@ -138,9 +138,43 @@ def test_home_dashboard_structure(client):
     assert "<script>" not in page  # aucun script integre : tout vient de fichiers statiques
     assert 'href="http://localhost:5601"' in page
     assert "Ouvrir Kibana" in page
-    assert "Uploader des logs" not in page  # la page d'upload n'existe pas encore
+    assert "Uploader des logs" in page
 
 
 def test_dashboard_assets_are_served(client):
     assert client.get("/static/js/dashboard.js").status_code == 200
     assert client.get("/static/vendor/chartjs/chart.umd.js").status_code == 200
+
+
+def test_upload_page_requires_login(client):
+    r = client.get("/upload", headers=HTML)
+    assert r.status_code == 302
+    assert r.headers["Location"].startswith("/login")
+
+
+def test_upload_page_for_admin_has_form_and_no_inline_script(client):
+    form_login(client)
+    r = client.get("/upload")
+    page = r.data.decode()
+    assert r.status_code == 200
+    assert 'id="dropzone"' in page
+    assert 'id="file-type"' in page
+    assert 'id="btn-send"' in page
+    assert 'id="recent-files"' in page
+    assert 'data-max-mb="50"' in page
+    assert "js/upload.js" in page
+    assert "<script>" not in page
+
+
+def test_upload_page_for_analyste_hides_form(app, client):
+    login_as(client, app, role="analyste")
+    page = client.get("/upload").data.decode()
+    assert "ne permet pas d'uploader" in page
+    assert 'id="dropzone"' not in page
+    assert 'id="recent-files"' in page
+
+
+def test_menu_shows_upload_link(client):
+    form_login(client)
+    page = client.get("/").data.decode()
+    assert ">Upload<" in page

@@ -59,3 +59,16 @@ h1.lw-title { font-size: 1.6rem; }
 .lw-panel { border: 2px solid #c9d3e0; border-radius: 0.4rem; padding: 0.75rem 1rem; height: 100%; background: #ffffff; }
 .lw-panel-title, .lw-section-title { font-size: 1.05rem; font-weight: 700; color: var(--lw-navy); }
 .lw-chart { position: relative; height: 260px; }
+
+/* Page d'upload (LW-88) */
+.lw-dropzone { display: block; border: 2px dashed #9fb3cc; border-radius: 0.5rem; background: #f4f7fb; padding: 1.75rem 1rem; text-align: center; cursor: pointer; color: var(--lw-navy); }
+.lw-dropzone:hover, .lw-dropzone.is-over { border-color: var(--lw-blue); background: #e8f0fb; }
+.lw-dropzone-title { font-weight: 600; }
+.lw-checks li { margin-bottom: 0.15rem; }
+.lw-check-ok { color: var(--lw-green); font-weight: 600; }
+.lw-check-ko { color: var(--lw-red); font-weight: 600; }
+.lw-preview { max-height: 18rem; overflow: auto; }
+.lw-preview table { font-size: 0.8rem; white-space: nowrap; }
+.table .lw-status-pending, .table .lw-status-ingesting { color: var(--lw-orange); font-weight: 600; }
+.table .lw-status-indexed { color: var(--lw-green); font-weight: 600; }
+.table .lw-status-failed { color: var(--lw-red); font-weight: 600; }

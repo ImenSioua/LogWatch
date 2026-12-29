@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% set nav_active = 'upload' %}
+{% block title %}Upload{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="Fil d'Ariane" class="lw-crumb mb-2">Accueil &rsaquo; Upload de logs</nav>
+{% endblock %}
+{% block content %}
+{% if not can_upload %}
+<div class="alert alert-warning" role="alert">Votre r&ocirc;le ne permet pas d'uploader des fichiers (r&ocirc;les autoris&eacute;s : DevOps et Administrateur). Vous pouvez consulter les fichiers d&eacute;j&agrave; envoy&eacute;s ci-dessous.</div>
+{% endif %}
+<div class="row g-3" id="upload-root" data-max-mb="{{ max_mb }}" data-csrf="{{ csrf_token() }}">
+  {% if can_upload %}
+  <div class="col-12 col-lg-7">
+    <div class="lw-panel">
+      <h2 class="lw-panel-title">Envoyer un fichier de logs</h2>
+      <label class="lw-dropzone mb-3" id="dropzone" for="file-input">
+        <span class="lw-dropzone-title d-block">Glissez-d&eacute;posez votre fichier ici</span>
+        <span class="small d-block">ou cliquez pour parcourir &mdash; CSV, JSON ou TXT, {{ max_mb }} Mo maximum</span>
+      </label>
+      <input type="file" id="file-input" class="visually-hidden" accept=".csv,.json,.txt">
+
+      <div class="mb-3">
+        <label class="form-label" for="file-type">Type de fichier</label>
+        <select id="file-type" class="form-select">
+          <option value="csv">CSV</option>
+          <option value="json">JSON (un objet par ligne)</option>
+          <option value="txt">TXT (date NIVEAU service message)</option>
+        </select>
+      </div>
+
+      <div id="checks-box" class="d-none mb-3">
+        <h3 class="h6">V&eacute;rifications</h3>
+        <ul class="list-unstyled lw-checks mb-0" id="checks"></ul>
+      </div>
+      <div id="upload-error" class="alert alert-danger d-none" role="alert"></div>
+      <div id="upload-success" class="alert alert-success d-none" role="status"></div>
+
+      <div class="progress mb-3 d-none" id="progress-wrap" aria-label="Progression de l'envoi">
+        <div class="progress-bar" id="progress-bar" style="width: 0%">0 %</div>
+      </div>
+
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-primary" id="btn-send" disabled>Valider et injecter</button>
+        <button type="button" class="btn btn-outline-secondary" id="btn-cancel">Annuler</button>
+      </div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-5">
+    <div class="lw-panel">
+      <h2 class="lw-panel-title">Aper&ccedil;u des 10 premi&egrave;res lignes</h2>
+      <p class="small text-muted" id="preview-hint">Choisissez un fichier pour voir l'aper&ccedil;u avant l'injection.</p>
+      <div class="lw-preview"><table class="table table-sm table-bordered mb-0 d-none" id="preview-table"><thead></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+  {% endif %}
+  <div class="col-12">
+    <div class="lw-panel">
+      <h2 class="lw-panel-title">Uploads r&eacute;cents</h2>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered align-middle mb-0">
+          <thead><tr><th>Nom</th><th>Date</th><th>Taille</th><th>Statut</th><th>Nb de logs</th></tr></thead>
+          <tbody id="recent-files"><tr><td colspan="5" class="text-muted text-center">Chargement&hellip;</td></tr></tbody>
+        </table>
+      </div>
+      {% if has_page('pages.files_page') %}<a class="small" href="{{ url_for('pages.files_page') }}">Voir tous les fichiers</a>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/upload.js') }}"></script>
+{% endblock %}
