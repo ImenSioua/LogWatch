@@ -33,28 +33,36 @@ def test_login_page_is_public_and_has_form(client):
     r = client.get("/login")
     assert r.status_code == 200
     page = r.data.decode()
-    assert 'name="username"' in page and 'name="password"' in page and 'name="csrf_token"' in page
-    assert "bootstrap.min.css" in page and 'name="viewport"' in page  # responsive
+    assert 'name="username"' in page
+    assert 'name="password"' in page
+    assert 'name="csrf_token"' in page
+    assert "bootstrap.min.css" in page
+    assert 'name="viewport"' in page
 
 
 def test_home_requires_session(client):
     r = client.get("/")
-    assert r.status_code == 302 and r.headers["Location"].startswith("/login")
+    assert r.status_code == 302
+    assert r.headers["Location"].startswith("/login")
 
 
 def test_form_login_redirects_home_and_opens_session(client):
     r = form_login(client)
-    assert r.status_code == 302 and r.headers["Location"] == "/"
+    assert r.status_code == 302
+    assert r.headers["Location"] == "/"
     home = client.get("/")
     assert home.status_code == 200
     page = home.data.decode()
-    assert "Dashboard" in page and "Administrateur" in page
-    assert "Deconnexion" in page and "IT Business School" in page  # menu et pied de page
+    assert "Dashboard" in page
+    assert "Administrateur" in page
+    assert "Deconnexion" in page
+    assert "IT Business School" in page
 
 
 def test_form_login_wrong_password_shows_error(client):
     r = form_login(client, password="faux-faux-faux")
-    assert r.status_code == 401 and "Identifiants incorrects." in r.data.decode()
+    assert r.status_code == 401
+    assert "Identifiants incorrects." in r.data.decode()
     assert "logwatch_sid" not in r.headers.get("Set-Cookie", "")
 
 
@@ -76,28 +84,33 @@ def test_safe_next_accepts_internal_path():
 def test_logged_in_user_skips_login_page(client):
     form_login(client)
     r = client.get("/login")
-    assert r.status_code == 302 and r.headers["Location"] == "/"
+    assert r.status_code == 302
+    assert r.headers["Location"] == "/"
 
 
 def test_logout_form_redirects_to_login(client):
     form_login(client)
     r = client.post("/logout", headers=HTML)
-    assert r.status_code == 302 and r.headers["Location"].endswith("/login")
+    assert r.status_code == 302
+    assert r.headers["Location"].endswith("/login")
     assert client.get("/").status_code == 302
 
 
 def test_json_login_still_returns_json(client):
     r = client.post("/login", json={"username": "imen", "password": PASSWORD})
-    assert r.status_code == 200 and r.get_json()["role"] == "admin"
+    assert r.status_code == 200
+    assert r.get_json()["role"] == "admin"
     assert client.post("/login", json={"username": "imen", "password": "x"}).get_json()["error"] == "invalid_credentials"
 
 
 def test_404_page_for_browser_json_for_api(client, app):
     login_as(client, app)
     page = client.get("/n-existe-pas", headers=HTML)
-    assert page.status_code == 404 and "Page introuvable" in page.data.decode()
+    assert page.status_code == 404
+    assert "Page introuvable" in page.data.decode()
     api = client.get("/n-existe-pas")
-    assert api.status_code == 404 and api.get_json()["error"] == "not_found"
+    assert api.status_code == 404
+    assert api.get_json()["error"] == "not_found"
 
 
 def test_static_bootstrap_is_served_locally(client):
@@ -108,9 +121,11 @@ def test_static_bootstrap_is_served_locally(client):
 def test_menu_lists_only_existing_pages(client):
     form_login(client)
     page = client.get("/").data.decode()
-    assert ">Accueil<" in page and 'aria-current="page"' in page
+    assert ">Accueil<" in page
+    assert 'aria-current="page"' in page
     assert ">Upload<" not in page  # la page n'existe pas encore : pas de lien mort
-    assert "Documentation de l'API" in page and "Role : Administrateur" in page
+    assert "Documentation de l'API" in page
+    assert "Role : Administrateur" in page
 
 
 def test_home_dashboard_structure(client):
@@ -118,9 +133,11 @@ def test_home_dashboard_structure(client):
     page = client.get("/").data.decode()
     for element in ("kpi-total", "kpi-today", "kpi-errors", "kpi-files", "chart-days", "chart-levels", "latest-logs"):
         assert f'id="{element}"' in page
-    assert "chart.umd.js" in page and "dashboard.js" in page
+    assert "chart.umd.js" in page
+    assert "dashboard.js" in page
     assert "<script>" not in page  # aucun script integre : tout vient de fichiers statiques
-    assert 'href="http://localhost:5601"' in page and "Ouvrir Kibana" in page
+    assert 'href="http://localhost:5601"' in page
+    assert "Ouvrir Kibana" in page
     assert "Uploader des logs" not in page  # la page d'upload n'existe pas encore
 
 

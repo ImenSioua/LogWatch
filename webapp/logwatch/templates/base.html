@@ -30,8 +30,8 @@
           </ul>
           <ul class="navbar-nav">
             <li class="nav-item dropdown">
-              <a class="nav-link dropdown-toggle" href="#" id="userMenu" role="button" data-bs-toggle="dropdown"
-                 aria-expanded="false">{{ current_user.username }}</a>
+              <button type="button" class="nav-link dropdown-toggle" id="userMenu" data-bs-toggle="dropdown"
+                      aria-expanded="false">{{ current_user.username }}</button>
               <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="userMenu">
                 <li><span class="dropdown-item-text small text-muted">Role : {{ role_label }}</span></li>
                 <li><a class="dropdown-item" href="{{ url_for('docs.docs_page') }}">Documentation de l'API</a></li>
