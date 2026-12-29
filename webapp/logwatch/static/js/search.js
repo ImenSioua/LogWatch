@@ -3,21 +3,9 @@
   "use strict";
 
   var form = document.getElementById("search-form");
-  var RESULTS_URL = form.getAttribute("action");
 
   function byId(id) {
     return document.getElementById(id);
-  }
-
-  function getJson(url) {
-    return fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (resp) {
-      if (resp.status === 401) {
-        window.location.href = "/login?next=/recherche";
-        throw new Error("session expiree");
-      }
-      if (!resp.ok) { throw new Error("Erreur " + resp.status); }
-      return resp.json();
-    });
   }
 
   function checkedValues(menu) {
@@ -51,7 +39,7 @@
   // ---------- services ----------
   function loadServices(params) {
     var menu = byId("service-menu");
-    getJson("/api/v1/services").then(function (data) {
+    LW.getJson("/api/v1/services").then(function (data) {
       menu.textContent = "";
       if (data.services.length === 0) {
         var none = document.createElement("span");
@@ -83,37 +71,9 @@
   }
 
   // ---------- dernieres recherches ----------
-  function frDate(iso) {
-    var p = iso.split("-");
-    return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : iso;
-  }
-
-  function describe(entry) {
-    var f = entry.filters || {};
-    var parts = [];
-    if (entry.query_text) { parts.push(entry.query_text); }
-    if (f.level && f.level.length) { parts.push("level:" + f.level.join(",")); }
-    if (f.service && f.service.length) { parts.push("service:" + f.service.join(",")); }
-    if (f.date_from || f.date_to) {
-      parts.push((f.date_from ? "du " + frDate(f.date_from) : "") + (f.date_from && f.date_to ? " " : "") + (f.date_to ? "au " + frDate(f.date_to) : ""));
-    }
-    return parts.length ? parts.join(" ") : "(tous les logs)";
-  }
-
-  function linkFor(entry) {
-    var f = entry.filters || {};
-    var params = new URLSearchParams();
-    if (entry.query_text) { params.set("q", entry.query_text); }
-    (f.level || []).forEach(function (v) { params.append("level", v); });
-    (f.service || []).forEach(function (v) { params.append("service", v); });
-    if (f.date_from) { params.set("date_from", f.date_from); }
-    if (f.date_to) { params.set("date_to", f.date_to); }
-    return RESULTS_URL + "?" + params.toString();
-  }
-
   function loadRecent() {
     var box = byId("recent-searches");
-    getJson("/api/v1/history?page_size=5").then(function (data) {
+    LW.getJson("/api/v1/history?page_size=5").then(function (data) {
       box.textContent = "";
       if (data.history.length === 0) {
         var none = document.createElement("span");
@@ -125,8 +85,8 @@
       data.history.forEach(function (entry) {
         var a = document.createElement("a");
         a.className = "btn btn-outline-primary btn-sm lw-chip";
-        a.href = linkFor(entry);
-        a.textContent = "\u21BB " + describe(entry);
+        a.href = LW.searchLink(entry);
+        a.textContent = "\u21BB " + LW.describeSearch(entry);
         a.title = entry.results_count + " r\u00e9sultat(s)";
         box.appendChild(a);
       });

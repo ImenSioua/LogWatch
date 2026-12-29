@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% set nav_active = 'files' %}
+{% block title %}Fichiers{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="Fil d'Ariane" class="lw-crumb mb-2">Accueil &rsaquo; Fichiers upload&eacute;s</nav>
+{% endblock %}
+{% block content %}
+<form id="files-filter" class="row g-2 align-items-end mb-3" autocomplete="off">
+  <div class="col-12 col-sm-6 col-lg-3">
+    <label class="form-label fw-bold" for="f-status">Statut</label>
+    <select class="form-select" id="f-status">
+      <option value="">Tous</option>
+      <option value="pending">En attente</option>
+      <option value="ingesting">Ingestion en cours</option>
+      <option value="indexed">Index&eacute;</option>
+      <option value="failed">&Eacute;chec</option>
+    </select>
+  </div>
+  <div class="col-6 col-lg-2">
+    <label class="form-label fw-bold" for="f-from">Du</label>
+    <input type="date" class="form-control" id="f-from">
+  </div>
+  <div class="col-6 col-lg-2">
+    <label class="form-label fw-bold" for="f-to">Au</label>
+    <input type="date" class="form-control" id="f-to">
+  </div>
+  <div class="col-12 col-lg-auto d-flex gap-2">
+    <button type="submit" class="btn btn-primary">Filtrer</button>
+    <button type="reset" class="btn btn-secondary" id="f-reset">R&eacute;initialiser</button>
+  </div>
+</form>
+<div id="files-error" class="alert alert-danger d-none" role="alert"></div>
+
+<h1 class="h5 lw-section-title" id="files-title">Fichiers upload&eacute;s</h1>
+<div class="table-responsive">
+  <table class="table table-sm table-bordered align-middle mb-1">
+    <thead>
+      <tr>
+        <th scope="col" data-sort="name" aria-sort="none"><button type="button" class="lw-sort" data-key="name">Nom <span class="lw-arrows" aria-hidden="true">&#9650;&#9660;</span></button></th>
+        <th scope="col" data-sort="date" aria-sort="none"><button type="button" class="lw-sort" data-key="date">Date <span class="lw-arrows" aria-hidden="true">&#9650;&#9660;</span></button></th>
+        <th scope="col" data-sort="size" aria-sort="none"><button type="button" class="lw-sort" data-key="size">Taille <span class="lw-arrows" aria-hidden="true">&#9650;&#9660;</span></button></th>
+        <th scope="col" data-sort="status" aria-sort="none"><button type="button" class="lw-sort" data-key="status">Statut <span class="lw-arrows" aria-hidden="true">&#9650;&#9660;</span></button></th>
+        <th scope="col" data-sort="logs" aria-sort="none"><button type="button" class="lw-sort" data-key="logs">Nb de logs <span class="lw-arrows" aria-hidden="true">&#9650;&#9660;</span></button></th>
+      </tr>
+    </thead>
+    <tbody id="files-body"><tr><td colspan="5" class="text-muted text-center">Chargement&hellip;</td></tr></tbody>
+  </table>
+</div>
+<nav aria-label="Pagination des fichiers"><ul class="pagination pagination-sm mb-0 justify-content-end" id="pager"></ul></nav>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/files.js') }}"></script>
+{% endblock %}
