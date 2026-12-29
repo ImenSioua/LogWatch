@@ -123,7 +123,7 @@ def test_menu_lists_only_existing_pages(client):
     page = client.get("/").data.decode()
     assert ">Accueil<" in page
     assert 'aria-current="page"' in page
-    for label in ("Accueil", "Upload", "Recherche", "Fichiers", "Kibana"):
+    for label in ("Accueil", "Upload", "Recherche", "Fichiers", "Historique", "Kibana"):
         assert f">{label}<" in page
     assert "Documentation de l'API" in page
     assert "Role : Administrateur" in page
@@ -266,3 +266,18 @@ def test_files_page_requires_login_and_is_in_menu(client):
     assert client.get("/fichiers", headers=HTML).status_code == 302
     form_login(client)
     assert ">Fichiers<" in client.get("/").data.decode()
+
+
+def test_history_page_structure_and_menu(client):
+    form_login(client)
+    r = client.get("/historique")
+    page = r.data.decode()
+    assert r.status_code == 200
+    for needle in ('id="history-body"', 'id="pager"', "Date/Heure", "R&eacute;sultats", 'js/history.js'):
+        assert needle in page
+    assert "<script>" not in page
+    assert ">Historique<" in client.get("/").data.decode()
+
+
+def test_history_page_requires_login(client):
+    assert client.get("/historique", headers=HTML).status_code == 302
