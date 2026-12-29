@@ -123,7 +123,7 @@ def test_menu_lists_only_existing_pages(client):
     page = client.get("/").data.decode()
     assert ">Accueil<" in page
     assert 'aria-current="page"' in page
-    assert ">Recherche<" not in page  # la page n'existe pas encore : pas de lien mort
+    assert ">Fichiers<" not in page  # la page n'existe pas encore : pas de lien mort
     assert "Documentation de l'API" in page
     assert "Role : Administrateur" in page
 
@@ -178,3 +178,41 @@ def test_menu_shows_upload_link(client):
     form_login(client)
     page = client.get("/").data.decode()
     assert ">Upload<" in page
+
+
+def test_search_page_has_filters_and_recent_searches(client):
+    form_login(client)
+    r = client.get("/recherche")
+    page = r.data.decode()
+    assert r.status_code == 200
+    for needle in ('name="q"', 'name="date_from"', 'name="date_to"', 'id="level-menu"', 'id="service-menu"',
+                   'id="recent-searches"', 'id="btn-reset"', 'js/search.js'):
+        assert needle in page
+    assert page.count('name="level"') == 5  # DEBUG, INFO, WARNING, ERROR, CRITICAL
+    assert 'action="/resultats"' in page
+    assert "<script>" not in page
+
+
+def test_results_page_structure(client):
+    form_login(client)
+    r = client.get("/resultats")
+    page = r.data.decode()
+    assert r.status_code == 200
+    for needle in ('data-page-size="50"', 'data-max-page="200"', 'data-export-max="10000"', 'id="export-csv"',
+                   'id="pager"', 'id="detail-modal"', 'data-key="date"', 'data-key="level"', 'data-key="service"',
+                   'js/results.js'):
+        assert needle in page
+    assert "<script>" not in page
+
+
+@pytest.mark.parametrize("path", ["/recherche", "/resultats"])
+def test_search_pages_require_login(client, path):
+    r = client.get(path, headers=HTML)
+    assert r.status_code == 302
+    assert r.headers["Location"].startswith("/login")
+
+
+def test_menu_shows_search_link(client):
+    form_login(client)
+    page = client.get("/").data.decode()
+    assert ">Recherche<" in page

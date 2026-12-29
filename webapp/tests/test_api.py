@@ -49,7 +49,7 @@ def client(app):
 
 # ---------- acces ----------
 
-@pytest.mark.parametrize("path", ["/api/v1/logs", "/api/v1/logs/abc", "/api/v1/files", "/api/v1/stats"])
+@pytest.mark.parametrize("path", ["/api/v1/logs", "/api/v1/logs/abc", "/api/v1/files", "/api/v1/stats", "/api/v1/services"])
 def test_api_requires_login(app, path):
     r = app.test_client().get(path)
     assert r.status_code == 401 and r.get_json()["error"] == "not_authenticated"
@@ -207,3 +207,19 @@ def test_stats_when_mongo_down(client, app):
 
     app.extensions["files_collection"] = Broken()
     assert client.get("/api/v1/stats").status_code == 503
+
+
+# ---------- /api/v1/services ----------
+
+def test_services_sorted_list(client, app):
+    app.es.aggregations = {"services": {"buckets": [{"key": "redis", "doc_count": 3}, {"key": "api", "doc_count": 9}]}}
+    r = client.get("/api/v1/services")
+    assert r.status_code == 200
+    assert r.get_json() == {"services": ["api", "redis"]}
+    call = app.es.calls[0]
+    assert call["size"] == 0 and call["aggs"]["services"]["terms"]["field"] == "service"
+
+
+def test_services_when_elasticsearch_down(client, app):
+    app.es.fail = EsConnectionError("down")
+    assert client.get("/api/v1/services").status_code == 503

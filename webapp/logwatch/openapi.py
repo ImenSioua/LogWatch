@@ -132,6 +132,12 @@ SPEC = {
             "responses": {"200": {"description": "Page d'historique.", "content": {"application/json": {
                 "schema": {"$ref": "#/components/schemas/HistoryPage"}}}},
                 "400": _err("Parametre invalide."), **_COMMON}}},
+        "/api/v1/services": {"get": {
+            "tags": ["Logs"], "summary": "Liste des services",
+            "description": "Services presents dans les logs (filtre de la page de recherche).",
+            "responses": {"200": {"description": "Services.", "content": {"application/json": {
+                "schema": {"type": "object", "properties": {"services": {"type": "array", "items": {"type": "string"}}}}}}},
+                **_COMMON}}},
         "/api/v1/stats": {"get": {
             "tags": ["Statistiques"], "summary": "Statistiques globales",
             "description": "Jours calcules en UTC ; error_logs = niveaux ERROR et CRITICAL.",

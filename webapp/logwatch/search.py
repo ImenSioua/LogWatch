@@ -175,10 +175,10 @@ def search():
 
 
 def record_search(criteria, results_count, duration_ms):
-    """Historique des recherches (RM6) : une entree par recherche, pas par page consultee.
+    """Historique des recherches (RM6) : une entree par recherche, pas par page consultee ni par tri.
     Un echec de MongoDB ne doit jamais faire echouer la recherche."""
-    if criteria["page"] != 1:
-        return
+    if criteria["page"] != 1 or criteria["sort"] != "date" or criteria["order"] != "desc":
+        return  # ni les pages suivantes, ni un simple changement de tri depuis la page de resultats
     try:
         storage.save_search(criteria, results_count, duration_ms, g.user["user_id"])
     except Exception:  # noqa: BLE001

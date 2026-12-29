@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% set nav_active = 'search' %}
+{% block title %}R&eacute;sultats{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="Fil d'Ariane" class="lw-crumb mb-2">Accueil &rsaquo; <a href="{{ url_for('pages.search_page') }}" id="back-link">Recherche</a> &rsaquo; R&eacute;sultats</nav>
+{% endblock %}
+{% block content %}
+<div id="results-root" data-page-size="{{ page_size }}" data-max-page="{{ max_page }}" data-export-max="{{ export_max }}">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h5 mb-0 lw-section-title" id="results-title">Recherche en cours&hellip;</h1>
+    <div class="d-flex gap-2">
+      <a class="btn btn-outline-primary" id="edit-search" href="{{ url_for('pages.search_page') }}">Modifier la recherche</a>
+      <a class="btn btn-success d-none" id="export-csv" href="{{ url_for('search.export_csv') }}">Export CSV</a>
+    </div>
+  </div>
+  <div id="results-error" class="alert alert-danger d-none" role="alert"></div>
+  <div id="results-notice" class="alert alert-info d-none" role="alert"></div>
+
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered align-middle mb-1">
+      <thead>
+        <tr>
+          <th scope="col" data-sort="date" aria-sort="none"><button type="button" class="lw-sort" data-key="date">Date/Heure <span class="lw-arrows" aria-hidden="true">&#9650;&#9660;</span></button></th>
+          <th scope="col" data-sort="level" aria-sort="none"><button type="button" class="lw-sort" data-key="level">Niveau <span class="lw-arrows" aria-hidden="true">&#9650;&#9660;</span></button></th>
+          <th scope="col" data-sort="service" aria-sort="none"><button type="button" class="lw-sort" data-key="service">Service <span class="lw-arrows" aria-hidden="true">&#9650;&#9660;</span></button></th>
+          <th scope="col">Message</th>
+          <th scope="col">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="results-body"><tr><td colspan="5" class="text-muted text-center">Chargement&hellip;</td></tr></tbody>
+    </table>
+  </div>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span class="small text-muted" id="page-info">Affichage {{ page_size }} logs / page</span>
+    <nav aria-label="Pagination des r&eacute;sultats"><ul class="pagination pagination-sm mb-0" id="pager"></ul></nav>
+  </div>
+</div>
+
+<div class="modal fade" id="detail-modal" tabindex="-1" aria-labelledby="detail-title" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header lw-modal-header">
+        <h2 class="modal-title h6" id="detail-title">D&eacute;tail du log</h2>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body">
+        <div id="detail-error" class="alert alert-danger d-none" role="alert"></div>
+        <table class="table table-sm mb-0"><thead class="visually-hidden"><tr><th scope="col">Champ</th><th scope="col">Valeur</th></tr></thead><tbody id="detail-body"></tbody></table>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/results.js') }}"></script>
+{% endblock %}

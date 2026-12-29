@@ -196,6 +196,25 @@ def stats():
     return jsonify(format_stats(resp, files_count))
 
 
+# ---------- GET /api/v1/services ----------
+
+SERVICES_MAX = 200
+
+
+@bp.get("/services")
+@role_required(*SEARCH_ROLES)
+def list_services():
+    """Services presents dans les logs (alimente la liste deroulante du filtre de recherche)."""
+    try:
+        resp = es_client().options(request_timeout=current_app.config["SEARCH_TIMEOUT_S"]).search(
+            index=LOGS_INDEX, size=0, aggs={"services": {"terms": {"field": "service", "size": SERVICES_MAX}}})
+    except (ApiError, TransportError):
+        log.exception("Liste des services impossible")
+        return _unavailable()
+    buckets = resp["aggregations"]["services"]["buckets"]
+    return jsonify({"services": sorted(b["key"] for b in buckets)})
+
+
 # ---------- GET /api/v1/history ----------
 
 HISTORY_PAGE_SIZE = 20

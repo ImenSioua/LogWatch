@@ -7,6 +7,7 @@ from flask_wtf.csrf import generate_csrf
 from redis.exceptions import RedisError
 
 from .auth import COOKIE_NAME, UPLOAD_ROLES, load_session
+from .search import LEVELS
 from .webutil import safe_next
 
 bp = Blueprint("pages", __name__)
@@ -76,3 +77,18 @@ def upload_page():
     cfg = current_app.config
     return render_template("upload.html", can_upload=g.user["role"] in UPLOAD_ROLES,
                            max_mb=cfg["MAX_UPLOAD_SIZE_MB"])
+
+
+@bp.get("/recherche")
+@page_login_required
+def search_page():
+    return render_template("search.html", levels=LEVELS)
+
+
+@bp.get("/resultats")
+@page_login_required
+def results_page():
+    cfg = current_app.config
+    return render_template("results.html", page_size=cfg["SEARCH_PAGE_SIZE"],
+                           max_page=cfg["SEARCH_MAX_RESULT_WINDOW"] // cfg["SEARCH_PAGE_SIZE"],
+                           export_max=cfg["EXPORT_MAX_ROWS"])

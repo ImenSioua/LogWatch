@@ -73,3 +73,12 @@ h1.lw-title { font-size: 1.6rem; }
 .table .lw-status-indexed { color: var(--lw-green); font-weight: 600; }
 .table .lw-status-failed { color: var(--lw-red); font-weight: 600; }
 output.alert { display: block; }
+
+/* Pages de recherche et de resultats (LW-90, LW-91) */
+.lw-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lw-sort { background: none; border: 0; padding: 0; font-weight: 700; color: inherit; }
+.lw-sort:hover { color: var(--lw-blue); }
+.lw-arrows { font-size: 0.7rem; color: #6b7785; }
+.lw-msg { word-break: break-word; }
+.lw-modal-header { background-color: var(--lw-navy); color: #ffffff; }
+.pagination { --bs-pagination-active-bg: var(--lw-blue); --bs-pagination-active-border-color: var(--lw-blue); }
