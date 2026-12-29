@@ -1,7 +1,9 @@
 """Route GET /search (LW-54) : recherche de logs avec Query DSL, filtres, tri et pagination."""
+import csv
+import io
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 from elasticsearch import ApiError, TransportError
 from flask import Blueprint, current_app, g, jsonify, request
@@ -181,3 +183,56 @@ def record_search(criteria, results_count, duration_ms):
         storage.save_search(criteria, results_count, duration_ms, g.user["user_id"])
     except Exception:  # noqa: BLE001
         log.exception("Historique des recherches non enregistre")
+
+
+# ---------- GET /search/export (LW-82) : export CSV des resultats ----------
+
+EXPORT_HEADER = ["Date/Heure", "Niveau", "Service", "Message"]
+FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_cell(value):
+    """Neutralise l'injection de formules dans Excel/LibreOffice (cellule commencant par = + - @)."""
+    text = "" if value is None else str(value)
+    return "'" + text if text.startswith(FORMULA_PREFIXES) else text
+
+
+def build_csv(rows):
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(EXPORT_HEADER)
+    for row in rows:
+        writer.writerow([_safe_cell(row["timestamp"]), _safe_cell(row["level"]),
+                         _safe_cell(row["service"]), _safe_cell(row["message"])])
+    return out.getvalue()
+
+
+@bp.get("/search/export")
+@role_required(*SEARCH_ROLES)
+def export_csv():
+    """Meme filtres et tri que /search ; tous les resultats jusqu'a EXPORT_MAX_ROWS ; pas d'historique."""
+    cfg = current_app.config
+    args = request.args.copy()
+    args.pop("page", None)  # l'export ignore la pagination
+    try:
+        criteria = parse_params(args, cfg)
+    except SearchParamError as exc:
+        return jsonify({"error": exc.code, "message": exc.message}), 400
+    limit = min(cfg["EXPORT_MAX_ROWS"], cfg["SEARCH_MAX_RESULT_WINDOW"])
+    try:
+        resp = es_client().options(request_timeout=cfg["SEARCH_TIMEOUT_S"]).search(
+            index=LOGS_INDEX, query=build_query(criteria), sort=build_sort(criteria),
+            size=limit, track_total_hits=True, source_includes=RESULT_FIELDS)
+    except (ApiError, TransportError):
+        log.exception("Export impossible")
+        return jsonify({"error": "search_unavailable",
+                        "message": "Export temporairement indisponible, reessayez dans un instant."}), 503
+    rows = [format_hit(h) for h in resp["hits"]["hits"]]
+    total = resp["hits"]["total"]["value"]
+    log.info("Export CSV", extra={"context": {"rows": len(rows), "total": total}})
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    headers = {"Content-Disposition": f'attachment; filename="logwatch-logs-{stamp}.csv"',
+               "X-Total-Count": str(total), "X-Exported-Count": str(len(rows)),
+               "Cache-Control": "no-store"}
+    # BOM UTF-8 : Excel lit correctement les accents
+    return ("\ufeff" + build_csv(rows), 200, {**headers, "Content-Type": "text/csv; charset=utf-8"})

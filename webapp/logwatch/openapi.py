@@ -80,6 +80,14 @@ SPEC = {
             "tags": ["Authentification"], "summary": "Utilisateur connecte",
             "responses": {"200": {"description": "Utilisateur courant.", "content": {"application/json": {
                 "schema": {"$ref": "#/components/schemas/User"}}}}, "401": _COMMON["401"]}}},
+        "/search/export": {"get": {
+            "tags": ["Logs"], "summary": "Exporter les resultats en CSV",
+            "description": ("Memes filtres et tri que la recherche, sans pagination (10 000 lignes maximum, "
+                            "en-tete X-Total-Count = total reel). Colonnes : Date/Heure, Niveau, Service, Message."),
+            "parameters": [p for p in _LOG_PARAMS if p["name"] != "page"],
+            "responses": {"200": {"description": "Fichier CSV.", "content": {"text/csv": {
+                "schema": {"type": "string"}}}},
+                "400": _err("Parametre invalide."), **_COMMON}}},
         "/api/v1/logs": {"get": {
             "tags": ["Logs"], "summary": "Liste paginee des logs",
             "description": "Memes filtres, tri et pagination que la page de recherche (50 logs par page).",
