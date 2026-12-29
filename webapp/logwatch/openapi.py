@@ -49,6 +49,7 @@ SPEC = {
         {"name": "Logs", "description": "Recherche et detail des logs (Elasticsearch)."},
         {"name": "Fichiers", "description": "Fichiers televerses (MongoDB)."},
         {"name": "Statistiques", "description": "Chiffres globaux."},
+        {"name": "Historique", "description": "Dernieres recherches de l'utilisateur."},
     ],
     "paths": {
         "/csrf-token": {"get": {
@@ -121,6 +122,16 @@ SPEC = {
             "responses": {"200": {"description": "Page de fichiers.", "content": {"application/json": {
                 "schema": {"$ref": "#/components/schemas/FilePage"}}}},
                 "400": _err("Parametre invalide (invalid_status, invalid_sort, invalid_date...)."), **_COMMON}}},
+        "/api/v1/history": {"get": {
+            "tags": ["Historique"], "summary": "Historique de mes recherches",
+            "description": "Recherches de l'utilisateur connecte (une entree par recherche), les plus recentes d'abord.",
+            "parameters": [
+                {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "default": 1}},
+                {"name": "page_size", "in": "query", "schema": {
+                    "type": "integer", "minimum": 1, "maximum": 100, "default": 20}}],
+            "responses": {"200": {"description": "Page d'historique.", "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/HistoryPage"}}}},
+                "400": _err("Parametre invalide."), **_COMMON}}},
         "/api/v1/stats": {"get": {
             "tags": ["Statistiques"], "summary": "Statistiques globales",
             "description": "Jours calcules en UTC ; error_logs = niveaux ERROR et CRITICAL.",
@@ -155,6 +166,19 @@ SPEC = {
             "total": {"type": "integer"}, "page": {"type": "integer"}, "page_size": {"type": "integer"},
             "pages": {"type": "integer"}, "sort": {"type": "string"}, "order": {"type": "string"},
             "files": {"type": "array", "items": {"$ref": "#/components/schemas/FileItem"}}}},
+        "HistoryItem": {"type": "object", "properties": {
+            "query_text": {"type": "string"},
+            "filters": {"type": "object", "properties": {
+                "level": {"type": "array", "items": {"type": "string"}},
+                "service": {"type": "array", "items": {"type": "string"}},
+                "date_from": {"type": "string", "nullable": True},
+                "date_to": {"type": "string", "nullable": True}}},
+            "results_count": {"type": "integer"}, "duration_ms": {"type": "integer"},
+            "executed_at": {"type": "string", "format": "date-time"}}},
+        "HistoryPage": {"type": "object", "properties": {
+            "total": {"type": "integer"}, "page": {"type": "integer"}, "page_size": {"type": "integer"},
+            "pages": {"type": "integer"},
+            "history": {"type": "array", "items": {"$ref": "#/components/schemas/HistoryItem"}}}},
         "Stats": {"type": "object", "properties": {
             "generated_at": {"type": "string", "format": "date-time"},
             "total_logs": {"type": "integer"}, "logs_today": {"type": "integer"},
