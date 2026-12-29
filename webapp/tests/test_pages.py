@@ -225,7 +225,7 @@ def test_kibana_page_embeds_kibana(client):
     page = r.data.decode()
     assert r.status_code == 200
     assert '<iframe' in page
-    assert 'src="http://localhost:5601/app/dashboards"' in page
+    assert 'src="http://localhost:5601/app/dashboards#/view/logwatch-overview"' in page
     assert 'title="Kibana"' in page
     assert 'target="_blank" rel="noopener noreferrer"' in page
     assert "<script>" not in page
