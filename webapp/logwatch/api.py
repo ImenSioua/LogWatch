@@ -4,7 +4,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from elasticsearch import ApiError, TransportError
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request
 from pymongo.errors import PyMongoError
 
 from . import storage
@@ -194,3 +194,39 @@ def stats():
         log.exception("Statistiques impossibles")
         return _unavailable()
     return jsonify(format_stats(resp, files_count))
+
+
+# ---------- GET /api/v1/history ----------
+
+HISTORY_PAGE_SIZE = 20
+HISTORY_MAX_PAGE_SIZE = 100
+HISTORY_FIELDS = {"_id": 0, "query_text": 1, "filters": 1, "results_count": 1, "duration_ms": 1, "executed_at": 1}
+
+
+def format_history(doc):
+    out = {key: doc.get(key) for key in HISTORY_FIELDS if key != "_id"}
+    if out.get("executed_at") is not None:
+        out["executed_at"] = out["executed_at"].isoformat()
+    return out
+
+
+@bp.get("/history")
+@role_required(*SEARCH_ROLES)
+def list_history():
+    """Historique des recherches de l'utilisateur connecte, les plus recentes d'abord (LW-94)."""
+    try:
+        page = _int_param("page", 1)
+        page_size = _int_param("page_size", HISTORY_PAGE_SIZE, HISTORY_MAX_PAGE_SIZE)
+    except SearchParamError as exc:
+        return _error(exc.code, exc.message, 400)
+    flt = {"user_id": g.user["user_id"]}
+    try:
+        collection = storage.search_history_collection()
+        total = collection.count_documents(flt)
+        docs = list(collection.find(flt, HISTORY_FIELDS).sort([("executed_at", -1)])
+                    .skip((page - 1) * page_size).limit(page_size))
+    except PyMongoError:
+        log.exception("Historique des recherches illisible")
+        return _unavailable()
+    return jsonify({"total": total, "page": page, "page_size": page_size, "pages": -(-total // page_size),
+                    "history": [format_history(d) for d in docs]})
