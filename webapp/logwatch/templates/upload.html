@@ -33,7 +33,7 @@
         <ul class="list-unstyled lw-checks mb-0" id="checks"></ul>
       </div>
       <div id="upload-error" class="alert alert-danger d-none" role="alert"></div>
-      <div id="upload-success" class="alert alert-success d-none" role="status"></div>
+      <output id="upload-success" class="alert alert-success d-none"></output>
 
       <div class="progress mb-3 d-none" id="progress-wrap" aria-label="Progression de l'envoi">
         <div class="progress-bar" id="progress-bar" style="width: 0%">0 %</div>
@@ -49,7 +49,7 @@
     <div class="lw-panel">
       <h2 class="lw-panel-title">Aper&ccedil;u des 10 premi&egrave;res lignes</h2>
       <p class="small text-muted" id="preview-hint">Choisissez un fichier pour voir l'aper&ccedil;u avant l'injection.</p>
-      <div class="lw-preview"><table class="table table-sm table-bordered mb-0 d-none" id="preview-table"><thead></thead><tbody></tbody></table></div>
+      <div class="lw-preview"><table class="table table-sm table-bordered mb-0 d-none" id="preview-table"><thead><tr><th scope="col">Aper&ccedil;u</th></tr></thead><tbody></tbody></table></div>
     </div>
   </div>
   {% endif %}

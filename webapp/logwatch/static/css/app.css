@@ -72,3 +72,4 @@ h1.lw-title { font-size: 1.6rem; }
 .table .lw-status-pending, .table .lw-status-ingesting { color: var(--lw-orange); font-weight: 600; }
 .table .lw-status-indexed { color: var(--lw-green); font-weight: 600; }
 .table .lw-status-failed { color: var(--lw-red); font-weight: 600; }
+output.alert { display: block; }
