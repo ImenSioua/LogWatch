@@ -106,3 +106,9 @@ def kibana_page():
 @page_login_required
 def files_page():
     return render_template("files.html")
+
+
+@bp.get("/historique")
+@page_login_required
+def history_page():
+    return render_template("history.html")
