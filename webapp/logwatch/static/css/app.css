@@ -84,7 +84,7 @@ output.alert { display: block; }
 .pagination { --bs-pagination-active-bg: var(--lw-blue); --bs-pagination-active-border-color: var(--lw-blue); }
 
 /* Page Kibana (LW-92) */
-.lw-kibana-frame { width: 100%; height: max(840px, calc(100vh - 250px)); min-height: 840px; border: 2px solid #c9d3e0; border-radius: 0.4rem; background: #ffffff; }
+.lw-kibana-frame { width: 100%; height: 1450px; min-height: 840px; border: 2px solid #c9d3e0; border-radius: 0.4rem; background: #ffffff; }
 
 /* Mobile (LW-93) : tableaux plus compacts pour que les boutons d'action restent visibles */
 @media (max-width: 576px) {
