@@ -47,7 +47,9 @@ SPEC = {
     "tags": [
         {"name": "Authentification", "description": "Connexion, deconnexion, utilisateur courant."},
         {"name": "Logs", "description": "Recherche et detail des logs (Elasticsearch)."},
+        {"name": "Upload", "description": "Televersement de fichiers de logs (CSV, JSON, TXT)."},
         {"name": "Fichiers", "description": "Fichiers televerses (MongoDB)."},
+        {"name": "Utilisateurs", "description": "Gestion des comptes et des roles (administrateur uniquement)."},
         {"name": "Statistiques", "description": "Chiffres globaux."},
         {"name": "Historique", "description": "Dernieres recherches de l'utilisateur."},
     ],
@@ -81,6 +83,78 @@ SPEC = {
             "tags": ["Authentification"], "summary": "Utilisateur connecte",
             "responses": {"200": {"description": "Utilisateur courant.", "content": {"application/json": {
                 "schema": {"$ref": "#/components/schemas/User"}}}}, "401": _COMMON["401"]}}},
+        "/search": {"get": {
+            "tags": ["Logs"], "summary": "Rechercher dans les logs",
+            "description": ("Recherche texte libre + filtres (niveau, service, dates), tri et pagination. "
+                            "Meme reponse que GET /api/v1/logs. Une recherche (page 1, tri par date decroissant) "
+                            "est enregistree dans l'historique."),
+            "parameters": _LOG_PARAMS,
+            "responses": {"200": {"description": "Page de logs.", "content": {"application/json": {
+                "schema": {"$ref": "#/components/schemas/LogPage"}}}},
+                "400": _err("Parametre invalide (invalid_level, invalid_date, invalid_sort, page_too_deep...)."),
+                "401": _COMMON["401"], "403": _COMMON["403"],
+                "503": _err("Recherche temporairement indisponible (search_unavailable).")}}},
+        "/upload": {"post": {
+            "tags": ["Upload"], "summary": "Televerser un fichier de logs",
+            "description": ("Reserve aux roles devops et admin. Le fichier est valide (extension, taille, colonnes) "
+                            "puis ingere en arriere-plan : suivre le statut avec GET /api/v1/files."),
+            "parameters": [{"name": "X-CSRFToken", "in": "header", "required": True, "schema": {"type": "string"},
+                            "description": "Valeur obtenue avec GET /csrf-token."}],
+            "requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
+                "type": "object", "required": ["file"],
+                "properties": {"file": {"type": "string", "format": "binary",
+                                        "description": "Fichier .csv, .json ou .txt (100 Mo maximum)."}}}}}},
+            "responses": {
+                "202": {"description": "Fichier accepte, ingestion en cours.", "content": {"application/json": {
+                    "schema": {"$ref": "#/components/schemas/UploadResult"}}}},
+                "400": _err("Fichier refuse (no_file, invalid_extension, empty_file, colonnes manquantes...)."),
+                "401": _COMMON["401"], "403": _COMMON["403"],
+                "500": _err("Ecriture du fichier impossible (storage_error)."),
+                "503": _COMMON["503"]}}},
+        "/users": {
+            "get": {"tags": ["Utilisateurs"], "summary": "Liste des utilisateurs",
+                    "description": "Reserve au role admin. Le mot de passe n'est jamais renvoye.",
+                    "responses": {"200": {"description": "Utilisateurs.", "content": {"application/json": {
+                        "schema": {"type": "object", "properties": {"users": {
+                            "type": "array", "items": {"$ref": "#/components/schemas/UserFull"}}}}}}},
+                        **_COMMON}},
+            "post": {"tags": ["Utilisateurs"], "summary": "Creer un utilisateur",
+                     "description": "Reserve au role admin. Le mot de passe est hache (bcrypt) avant stockage.",
+                     "parameters": [{"name": "X-CSRFToken", "in": "header", "required": True,
+                                     "schema": {"type": "string"}}],
+                     "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                         "type": "object", "required": ["username", "password", "role"],
+                         "properties": {"username": {"type": "string"},
+                                        "password": {"type": "string", "format": "password"},
+                                        "role": {"type": "string", "enum": ["devops", "analyste", "admin"]},
+                                        "email": {"type": "string"}}}}}},
+                     "responses": {"201": {"description": "Utilisateur cree.", "content": {"application/json": {
+                         "schema": {"$ref": "#/components/schemas/UserFull"}}}},
+                         "400": _err("Donnees invalides (mot de passe trop faible, role inconnu...)."),
+                         "409": _err("Nom d'utilisateur deja pris (username_taken)."), **_COMMON}}},
+        "/users/{user_id}": {
+            "patch": {"tags": ["Utilisateurs"], "summary": "Modifier un utilisateur",
+                      "description": "Reserve au role admin. Champs modifiables : role, email, password.",
+                      "parameters": [{"name": "user_id", "in": "path", "required": True, "schema": {"type": "string"}},
+                                     {"name": "X-CSRFToken", "in": "header", "required": True,
+                                      "schema": {"type": "string"}}],
+                      "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                          "type": "object", "properties": {
+                              "role": {"type": "string", "enum": ["devops", "analyste", "admin"]},
+                              "email": {"type": "string"},
+                              "password": {"type": "string", "format": "password"}}}}}},
+                      "responses": {"200": {"description": "Utilisateur modifie.", "content": {"application/json": {
+                          "schema": {"$ref": "#/components/schemas/UserFull"}}}},
+                          "400": _err("Donnees invalides ou modification de son propre role (cannot_modify_self)."),
+                          "404": _err("Utilisateur introuvable (user_not_found)."), **_COMMON}},
+            "delete": {"tags": ["Utilisateurs"], "summary": "Supprimer un utilisateur",
+                       "description": "Reserve au role admin. On ne peut pas supprimer son propre compte.",
+                       "parameters": [{"name": "user_id", "in": "path", "required": True, "schema": {"type": "string"}},
+                                      {"name": "X-CSRFToken", "in": "header", "required": True,
+                                       "schema": {"type": "string"}}],
+                       "responses": {"200": {"description": "Utilisateur supprime."},
+                                     "400": _err("Suppression de son propre compte (cannot_modify_self)."),
+                                     "404": _err("Utilisateur introuvable (user_not_found)."), **_COMMON}}},
         "/search/export": {"get": {
             "tags": ["Logs"], "summary": "Exporter les resultats en CSV",
             "description": ("Memes filtres et tri que la recherche, sans pagination (10 000 lignes maximum, "
@@ -150,6 +224,16 @@ SPEC = {
         "User": {"type": "object", "properties": {
             "user_id": {"type": "string"}, "username": {"type": "string"},
             "role": {"type": "string", "enum": ["devops", "analyste", "admin"]}}},
+        "UserFull": {"type": "object", "properties": {
+            "user_id": {"type": "string"}, "username": {"type": "string"},
+            "role": {"type": "string", "enum": ["devops", "analyste", "admin"]},
+            "email": {"type": "string", "nullable": True},
+            "created_at": {"type": "string", "format": "date-time"}}},
+        "UploadResult": {"type": "object", "properties": {
+            "file_id": {"type": "string"}, "original_name": {"type": "string"},
+            "file_type": {"type": "string", "enum": ["csv", "json", "txt"]},
+            "size_bytes": {"type": "integer"}, "rows": {"type": "integer"},
+            "status": {"type": "string", "enum": FILE_STATUSES}, "message": {"type": "string"}}},
         "LogLine": {"type": "object", "properties": {
             "id": {"type": "string"}, "timestamp": {"type": "string", "format": "date-time"},
             "level": {"type": "string", "enum": LEVELS}, "service": {"type": "string"},

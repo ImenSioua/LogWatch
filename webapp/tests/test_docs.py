@@ -28,8 +28,20 @@ def test_spec_documents_every_api_route(app, client):
     for rule in app.url_map.iter_rules():
         if rule.rule.startswith("/api/v1"):
             assert rule.rule.replace("<log_id>", "{id}") in documented, rule.rule
-    for path in ("/login", "/logout", "/me", "/csrf-token"):
+    for path in ("/login", "/logout", "/me", "/csrf-token", "/upload", "/search", "/search/export", "/users"):
         assert path in documented
+    assert "/users/{user_id}" in documented
+
+
+def test_spec_methods_match_routes(app, client):
+    paths = client.get("/api/openapi.json").get_json()["paths"]
+    expected = {("/upload", "post"), ("/search", "get"), ("/users", "get"), ("/users", "post"),
+                ("/users/{user_id}", "patch"), ("/users/{user_id}", "delete")}
+    for path, method in expected:
+        assert method in paths[path], (path, method)
+    flask_rules = {rule.rule.replace("<user_id>", "{user_id}") for rule in app.url_map.iter_rules()}
+    for path in ("/upload", "/search", "/users", "/users/{user_id}"):
+        assert path in flask_rules
 
 
 def test_every_operation_has_responses_and_tag():
