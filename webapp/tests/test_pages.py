@@ -225,7 +225,8 @@ def test_kibana_page_embeds_kibana(client):
     page = r.data.decode()
     assert r.status_code == 200
     assert '<iframe' in page
-    assert 'src="http://localhost:5601/app/dashboards#/view/logwatch-overview"' in page
+    assert 'src="http://localhost:5601/app/dashboards#/view/logwatch-overview?embed=true&amp;show-time-filter=true&amp;hide-filter-bar=true"' in page
+    assert 'href="http://localhost:5601/app/dashboards#/view/logwatch-overview"' in page
     assert 'title="Kibana"' in page
     assert 'target="_blank" rel="noopener noreferrer"' in page
     assert "<script>" not in page
@@ -239,10 +240,12 @@ def test_kibana_page_requires_login(client):
 
 def test_kibana_url_is_configurable(app, client):
     app.config["KIBANA_URL"] = "http://kibana.example:5601/"
-    app.config["KIBANA_EMBED_PATH"] = "/app/dashboards#/view/abc"
+    app.config["KIBANA_FULL_PATH"] = "/app/dashboards#/view/abc"
+    app.config["KIBANA_EMBED_PARAMS"] = "embed=true"
     form_login(client)
     page = client.get("/kibana").data.decode()
-    assert 'src="http://kibana.example:5601/app/dashboards#/view/abc"' in page
+    assert 'src="http://kibana.example:5601/app/dashboards#/view/abc?embed=true"' in page
+    assert 'href="http://kibana.example:5601/app/dashboards#/view/abc"' in page
 
 
 def test_menu_shows_kibana_link(client):

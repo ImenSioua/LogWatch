@@ -99,7 +99,11 @@ def results_page():
 def kibana_page():
     cfg = current_app.config
     base = cfg["KIBANA_URL"].rstrip("/")
-    return render_template("kibana.html", kibana_url=base, kibana_embed_url=base + cfg["KIBANA_EMBED_PATH"])
+    full = base + cfg["KIBANA_FULL_PATH"]
+    separator = "&" if "?" in cfg["KIBANA_FULL_PATH"] else "?"
+    # Les parametres d'embarquement vont dans la partie apres '#' (routeur de Kibana) : on les ajoute a la fin.
+    embed = full + separator + cfg["KIBANA_EMBED_PARAMS"]
+    return render_template("kibana.html", kibana_url=base, kibana_full_url=full, kibana_embed_url=embed)
 
 
 @bp.get("/fichiers")
