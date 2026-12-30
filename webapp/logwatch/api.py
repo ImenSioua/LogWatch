@@ -9,7 +9,7 @@ from pymongo.errors import PyMongoError
 
 from . import storage
 from .auth import SEARCH_ROLES, role_required
-from .search import LOGS_INDEX, SearchParamError, es_client, parse_params, run_search
+from .search import LOGS_INDEX, SearchParamError, cache_headers, cached_search, es_client, parse_params
 
 bp = Blueprint("api", __name__, url_prefix="/api/v1")
 log = logging.getLogger("logwatch.api")
@@ -47,7 +47,8 @@ def list_logs():
     except SearchParamError as exc:
         return _error(exc.code, exc.message, 400)
     try:
-        return jsonify(run_search(criteria, cfg))
+        body, hit = cached_search(criteria, cfg)
+        return jsonify(body), 200, cache_headers(hit)
     except (ApiError, TransportError):
         log.exception("Liste des logs impossible")
         return _unavailable()

@@ -35,6 +35,7 @@ class Config:
     KIBANA_URL = os.environ.get("KIBANA_URL", "http://localhost:5601")        # lien du bouton "Ouvrir Kibana"
     KIBANA_FULL_PATH = os.environ.get("KIBANA_FULL_PATH", "/app/dashboards#/view/logwatch-overview")  # dashboard (LW-72), lien "nouvel onglet"
     KIBANA_EMBED_PARAMS = os.environ.get("KIBANA_EMBED_PARAMS", "embed=true&show-time-filter=true&hide-filter-bar=true")  # affichage epure dans l'iframe (LW-92)
+    SEARCH_CACHE_TTL_S = int(os.environ.get("SEARCH_CACHE_TTL_S", "60"))      # cache Redis des recherches (0 = desactive)
     EXPORT_MAX_ROWS = int(os.environ.get("EXPORT_MAX_ROWS", "10000"))      # lignes max d'un export CSV
     SEARCH_MAX_RESULT_WINDOW = int(os.environ.get("SEARCH_MAX_RESULT_WINDOW", "10000"))  # limite d'Elasticsearch
 

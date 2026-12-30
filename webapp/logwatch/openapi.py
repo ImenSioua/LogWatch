@@ -16,6 +16,9 @@ _COMMON = {
     "503": _err("Elasticsearch ou MongoDB indisponible."),
 }
 
+_CACHE_HEADER = {"X-Cache": {"description": "HIT si la reponse vient du cache Redis (60 s), sinon MISS.",
+                             "schema": {"type": "string", "enum": ["HIT", "MISS"]}}}
+
 _LOG_PARAMS = [
     {"name": "q", "in": "query", "description": "Texte libre (500 caracteres max).", "schema": {"type": "string"}},
     {"name": "level", "in": "query", "description": "Niveaux, separes par des virgules.",
@@ -89,8 +92,8 @@ SPEC = {
                             "Meme reponse que GET /api/v1/logs. Une recherche (page 1, tri par date decroissant) "
                             "est enregistree dans l'historique."),
             "parameters": _LOG_PARAMS,
-            "responses": {"200": {"description": "Page de logs.", "content": {"application/json": {
-                "schema": {"$ref": "#/components/schemas/LogPage"}}}},
+            "responses": {"200": {"description": "Page de logs.", "headers": _CACHE_HEADER, "content": {
+                "application/json": {"schema": {"$ref": "#/components/schemas/LogPage"}}}},
                 "400": _err("Parametre invalide (invalid_level, invalid_date, invalid_sort, page_too_deep...)."),
                 "401": _COMMON["401"], "403": _COMMON["403"],
                 "503": _err("Recherche temporairement indisponible (search_unavailable).")}}},
@@ -167,8 +170,8 @@ SPEC = {
             "tags": ["Logs"], "summary": "Liste paginee des logs",
             "description": "Memes filtres, tri et pagination que la page de recherche (50 logs par page).",
             "parameters": _LOG_PARAMS,
-            "responses": {"200": {"description": "Page de logs.", "content": {"application/json": {
-                "schema": {"$ref": "#/components/schemas/LogPage"}}}},
+            "responses": {"200": {"description": "Page de logs.", "headers": _CACHE_HEADER, "content": {
+                "application/json": {"schema": {"$ref": "#/components/schemas/LogPage"}}}},
                 "400": _err("Parametre invalide (invalid_level, invalid_date, invalid_sort, page_too_deep...)."),
                 **_COMMON}}},
         "/api/v1/logs/{id}": {"get": {

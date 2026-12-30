@@ -1,12 +1,15 @@
 """Route GET /search (LW-54) : recherche de logs avec Query DSL, filtres, tri et pagination."""
 import csv
+import hashlib
 import io
+import json
 import logging
 import time
 from datetime import datetime, timezone
 
 from elasticsearch import ApiError, TransportError
 from flask import Blueprint, current_app, g, jsonify, request
+from redis.exceptions import RedisError
 
 from . import storage
 from .auth import SEARCH_ROLES, role_required
@@ -152,6 +155,38 @@ def run_search(criteria, cfg):
     }
 
 
+# ---------- Cache Redis des resultats (LW-98, LW-100) ----------
+
+def cache_key(criteria):
+    """Cle Redis : cache:search:{sha1 des criteres}. Memes criteres => meme cle."""
+    raw = json.dumps(criteria, sort_keys=True, ensure_ascii=False)
+    return "cache:search:" + hashlib.sha1(raw.encode("utf-8")).hexdigest()  # NOSONAR : empreinte de cle, pas de securite
+
+
+def cached_search(criteria, cfg):
+    """Retourne (corps, hit). Redis en panne => on interroge Elasticsearch directement (jamais d'erreur)."""
+    ttl = cfg.get("SEARCH_CACHE_TTL_S", 0)
+    if ttl <= 0:
+        return run_search(criteria, cfg), False
+    key = cache_key(criteria)
+    try:
+        raw = storage.redis_client().get(key)
+        if raw:
+            return json.loads(raw), True
+    except (RedisError, ValueError):
+        log.warning("Cache de recherche illisible, requete directe", exc_info=True)
+    body = run_search(criteria, cfg)
+    try:
+        storage.redis_client().setex(key, ttl, json.dumps(body))
+    except RedisError:
+        log.warning("Cache de recherche non ecrit", exc_info=True)
+    return body, False
+
+
+def cache_headers(hit):
+    return {"X-Cache": "HIT" if hit else "MISS"}
+
+
 @bp.get("/search")
 @role_required(*SEARCH_ROLES)
 def search():
@@ -162,7 +197,7 @@ def search():
         return jsonify({"error": exc.code, "message": exc.message}), 400
     started = time.perf_counter()
     try:
-        body = run_search(criteria, cfg)
+        body, hit = cached_search(criteria, cfg)
     except (ApiError, TransportError):
         log.exception("Recherche impossible", extra={"context": {"criteria": {
             k: v for k, v in criteria.items() if k != "q"}}})
@@ -171,7 +206,7 @@ def search():
     log.info("Recherche", extra={"context": {"total": body["total"], "page": body["page"],
                                              "took_ms": body["took_ms"]}})
     record_search(criteria, body["total"], round((time.perf_counter() - started) * 1000))
-    return jsonify(body)
+    return jsonify(body), 200, cache_headers(hit)
 
 
 def record_search(criteria, results_count, duration_ms):
