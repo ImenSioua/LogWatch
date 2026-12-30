@@ -133,6 +133,11 @@ class FakeRedis:
         self._check()
         return self.values.get(key)
 
+    def setex(self, key, seconds, value):
+        self._check()
+        self.values[key] = value
+        self.ttls[key] = seconds
+
     def incr(self, key):
         self._check()
         self.values[key] = str(int(self.values.get(key, 0)) + 1)

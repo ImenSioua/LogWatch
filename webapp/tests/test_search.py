@@ -206,3 +206,73 @@ def test_search_requires_login(app):
     assert r.status_code == 401
     assert r.get_json()["error"] == "not_authenticated"
     assert app.es.calls == [] and app.history.docs == []
+
+
+# ---------- cache Redis (LW-98, LW-100) ----------
+
+def test_second_identical_search_is_served_from_cache(app, client):
+    first = client.get("/search?q=timeout&level=ERROR")
+    second = client.get("/search?q=timeout&level=ERROR")
+    assert first.headers["X-Cache"] == "MISS"
+    assert second.headers["X-Cache"] == "HIT"
+    assert second.get_json() == first.get_json()
+    assert len(app.es.calls) == 1
+
+
+def test_cache_key_and_ttl(app, client):
+    client.get("/search?q=timeout")
+    keys = [k for k in app.extensions["redis"].values if k.startswith("cache:search:")]
+    assert len(keys) == 1
+    assert len(keys[0]) == len("cache:search:") + 40  # sha1 en hexadecimal
+    assert app.extensions["redis"].ttls[keys[0]] == 60
+
+
+def test_different_criteria_use_different_cache_entries(app, client):
+    client.get("/search?q=timeout")
+    client.get("/search?q=timeout&page=2")
+    client.get("/search?q=autre")
+    assert len(app.es.calls) == 3
+
+
+def test_cache_also_used_by_api_v1_logs(app, client):
+    assert client.get("/api/v1/logs?q=x").headers["X-Cache"] == "MISS"
+    assert client.get("/api/v1/logs?q=x").headers["X-Cache"] == "HIT"
+    assert client.get("/search?q=x").headers["X-Cache"] == "HIT"  # meme cle pour les deux routes
+
+
+def test_search_still_works_when_cache_commands_fail(app, client):
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    def broken(*args, **kwargs):
+        raise RedisConnectionError("cache indisponible")
+
+    redis = app.extensions["redis"]
+    redis.setex = broken
+    original_get = redis.get
+
+    def get(key):
+        if key.startswith("cache:"):
+            raise RedisConnectionError("cache indisponible")
+        return original_get(key)  # la session reste lisible
+
+    redis.get = get
+    resp = client.get("/search?q=timeout")
+    assert resp.status_code == 200
+    assert resp.headers["X-Cache"] == "MISS"
+    assert resp.get_json()["total"] == 120
+
+
+def test_cache_disabled_when_ttl_is_zero(app, client):
+    app.config["SEARCH_CACHE_TTL_S"] = 0
+    client.get("/search?q=timeout")
+    client.get("/search?q=timeout")
+    assert len(app.es.calls) == 2
+
+
+def test_corrupted_cache_entry_is_ignored(app, client):
+    client.get("/search?q=timeout")
+    key = next(k for k in app.extensions["redis"].values if k.startswith("cache:search:"))
+    app.extensions["redis"].values[key] = "pas du json"
+    resp = client.get("/search?q=timeout")
+    assert resp.status_code == 200
+    assert resp.headers["X-Cache"] == "MISS"
