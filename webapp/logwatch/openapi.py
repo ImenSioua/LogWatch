@@ -13,6 +13,7 @@ def _err(description):
 _COMMON = {
     "401": _err("Non authentifie (connectez-vous avec POST /login)."),
     "403": _err("Role insuffisant."),
+    "429": _err("Trop de requetes (rate_limited) : 100 par minute et par utilisateur, voir l'en-tete Retry-After."),
     "503": _err("Elasticsearch ou MongoDB indisponible."),
 }
 
