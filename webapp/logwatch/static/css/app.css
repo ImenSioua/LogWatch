@@ -85,3 +85,9 @@ output.alert { display: block; }
 
 /* Page Kibana (LW-92) */
 .lw-kibana-frame { width: 100%; height: max(840px, calc(100vh - 250px)); min-height: 840px; border: 2px solid #c9d3e0; border-radius: 0.4rem; background: #ffffff; }
+
+/* Mobile (LW-93) : tableaux plus compacts pour que les boutons d'action restent visibles */
+@media (max-width: 576px) {
+  .table-responsive .table th, .table-responsive .table td { padding: 0.35rem 0.4rem; font-size: 0.82rem; }
+  .table-responsive .btn-sm { padding: 0.15rem 0.4rem; font-size: 0.78rem; }
+}
