@@ -13,6 +13,7 @@ from .config import Config
 from .docs import bp as docs_bp
 from .logging_config import setup_logging
 from .pages import bp as pages_bp
+from .ratelimit import init_rate_limit
 from .search import bp as search_bp
 from .storage import ensure_all_indexes
 from .uploads import bp as uploads_bp
@@ -32,6 +33,7 @@ def create_app(test_config=None, run_startup_checks=True):
     setup_logging(app.config["LOG_LEVEL"])
     log = logging.getLogger("logwatch")
     csrf.init_app(app)
+    init_rate_limit(app)
 
     @app.before_request
     def start_trace():
