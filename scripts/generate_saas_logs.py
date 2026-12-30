@@ -5,14 +5,15 @@ Champs : timestamp, level, service, message, ip, user, response_time_ms (obligat
 et endpoint, http_method, status_code, sql_query, query_time_ms, feature, tenant_id (mapping de
 l'index template logs-saas). Les dates couvrent les N derniers jours jusqu'a maintenant.
 
-Usage : python scripts/generate_saas_logs.py --count 3000 --days 7 --output demo_saas_logs.json
-Le fichier se televerse ensuite depuis la page Upload (type JSON).
+Usage : python scripts/generate_saas_logs.py --count 3000 --days 7
+Le fichier demo_saas_logs.json est ecrit dans le dossier courant ; il se televerse ensuite depuis la page Upload (type JSON).
 """
 import argparse
 import json
 import random
 from datetime import datetime, timedelta, timezone
 
+OUTPUT_FILE = "demo_saas_logs.json"  # nom fixe : aucun chemin n'est accepte en argument
 ENDPOINTS = [("/api/users", 40), ("/api/orders", 30), ("/api/login", 25), ("/api/reports", 12),
              ("/api/export", 8), ("/api/billing", 10)]
 SLOW_ENDPOINTS = {"/api/reports": 900, "/api/export": 1500}  # temps de reponse de base (ms)
@@ -72,13 +73,18 @@ def db_log(rng, ts, users):
     qt = round(max(5, rng.gauss(base, base * 0.3)), 1)
     if rng.random() < 0.01:
         return {"timestamp": ts, "level": "CRITICAL", "service": "postgres",
-                "message": "Deadlock detecte entre deux transactions", "ip": "10.0.0.5",
+                "message": "Deadlock detecte entre deux transactions", "ip": db_ip(rng),
                 "user": "db_admin", "response_time_ms": 0, "query_time_ms": qt, "sql_query": query,
                 "tenant_id": f"tenant{rng.randint(1, 12)}"}
     level = "WARNING" if qt >= 1000 else "INFO"
-    return {"timestamp": ts, "level": level, "service": "postgres", "message": query, "ip": "10.0.0.5",
+    return {"timestamp": ts, "level": level, "service": "postgres", "message": query, "ip": db_ip(rng),
             "user": "db_admin", "response_time_ms": qt, "query_time_ms": qt, "sql_query": query,
             "tenant_id": f"tenant{rng.randint(1, 12)}"}
+
+
+def db_ip(rng):
+    """Adresse privee d'un serveur de base de donnees (reseau interne)."""
+    return f"10.0.0.{rng.randint(2, 9)}"
 
 
 def ip(rng):
@@ -104,13 +110,12 @@ def main():
     parser.add_argument("--count", type=int, default=3000)
     parser.add_argument("--days", type=int, default=7)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output", default="demo_saas_logs.json")
     args = parser.parse_args()
     rows = generate(args.count, args.days, args.seed)
-    with open(args.output, "w", encoding="utf-8", newline="\n") as out:
+    with open(OUTPUT_FILE, "w", encoding="utf-8", newline="\n") as out:
         for row in rows:
             out.write(json.dumps(row, ensure_ascii=False) + "\n")
-    print(f"{len(rows)} logs ecrits dans {args.output}")
+    print(f"{len(rows)} logs ecrits dans {OUTPUT_FILE}")
 
 
 if __name__ == "__main__":
