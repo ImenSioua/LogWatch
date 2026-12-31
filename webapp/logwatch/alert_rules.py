@@ -46,17 +46,23 @@ class RuleError(Exception):
         self.message = message
 
 
+FIELD_LABELS = {"name": "nom de l'alerte", "description": "description", "es_query": "requete Elasticsearch",
+                "pattern": "pattern (regex)"}
+
+
 def _text(data, key, max_len, required=False, min_len=0):
+    label = FIELD_LABELS.get(key, key)
     value = data.get(key)
+    if isinstance(value, str):
+        value = value.strip()
     if value is None or value == "":
         if required:
-            raise RuleError(f"Le champ {key} est obligatoire.")
+            raise RuleError(f"Le champ {label} est obligatoire.")
         return ""
     if not isinstance(value, str):
-        raise RuleError(f"Le champ {key} doit etre un texte.")
-    value = value.strip()
+        raise RuleError(f"Le champ {label} doit etre un texte.")
     if len(value) < min_len or len(value) > max_len:
-        raise RuleError(f"Le champ {key} doit contenir entre {min_len} et {max_len} caracteres.")
+        raise RuleError(f"Le champ {label} doit contenir entre {min_len} et {max_len} caracteres.")
     return value
 
 

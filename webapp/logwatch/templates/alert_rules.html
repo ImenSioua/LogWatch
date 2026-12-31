@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% set nav_active = 'alerts' %}
+{% block title %}R&egrave;gles d'alerte{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="Fil d'Ariane" class="lw-crumb mb-2">Accueil &rsaquo; Alertes &rsaquo; R&egrave;gles</nav>
+{% endblock %}
+{% block content %}
+<div id="rules-root" data-csrf="{{ csrf_token() }}" data-can-edit="{{ 'yes' if can_edit else 'no' }}">
+<h1 class="h5 lw-section-title">R&egrave;gles d'alerte</h1>
+
+{% if can_edit %}
+<form id="rule-form" class="row g-3 mb-4" autocomplete="off" novalidate>
+  <div class="col-12 col-md-6">
+    <label class="form-label fw-bold" for="rule-name">Nom de l'alerte</label>
+    <input type="text" class="form-control" id="rule-name" maxlength="100" required placeholder="Ex. : Temps de r&eacute;ponse trop &eacute;lev&eacute;">
+  </div>
+  <div class="col-12 col-md-6">
+    <label class="form-label fw-bold" for="rule-description">Description</label>
+    <input type="text" class="form-control" id="rule-description" maxlength="500" placeholder="Ex. : la r&eacute;ponse moyenne d&eacute;passe 3 secondes">
+  </div>
+
+  <div class="col-12 col-md-4">
+    <label class="form-label fw-bold" for="cond-type">Condition de d&eacute;clenchement</label>
+    <select class="form-select" id="cond-type">
+      <option value="threshold">Seuil num&eacute;rique</option>
+      <option value="pattern">Pattern de texte (regex)</option>
+      <option value="absence">Absence de logs (silence alarm)</option>
+      <option value="anomaly">Anomalie d&eacute;tect&eacute;e</option>
+    </select>
+  </div>
+  <div class="col-6 col-md-4">
+    <label class="form-label fw-bold" for="rule-window">Fen&ecirc;tre temporelle</label>
+    <select class="form-select" id="rule-window">
+      {% for w in windows %}<option value="{{ w }}">{{ {'5m': '5 minutes', '15m': '15 minutes', '1h': '1 heure', '24h': '24 heures'}[w] }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-6 col-md-4">
+    <label class="form-label fw-bold" for="rule-severity">Gravit&eacute;</label>
+    <select class="form-select" id="rule-severity">
+      {% for s in severities %}<option value="{{ s }}"{% if s == 'Medium' %} selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+  </div>
+
+  <div class="col-12 cond-group" id="group-threshold">
+    <div class="row g-2">
+      <div class="col-6 col-md-3">
+        <label class="form-label" for="th-agg">Mesure</label>
+        <select class="form-select" id="th-agg">
+          <option value="count">Nombre de logs</option>
+          <option value="avg">Moyenne</option>
+          <option value="max">Maximum</option>
+          <option value="min">Minimum</option>
+          <option value="sum">Somme</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-3" id="th-field-box">
+        <label class="form-label" for="th-field">Champ</label>
+        <select class="form-select" id="th-field">
+          {% for f in numeric_fields %}<option value="{{ f }}">{{ f }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label" for="th-operator">Op&eacute;rateur</label>
+        <select class="form-select" id="th-operator">
+          <option value="&gt;">&gt; sup&eacute;rieur &agrave;</option>
+          <option value="&gt;=">&ge; sup&eacute;rieur ou &eacute;gal</option>
+          <option value="&lt;">&lt; inf&eacute;rieur &agrave;</option>
+          <option value="&lt;=">&le; inf&eacute;rieur ou &eacute;gal</option>
+          <option value="==">= &eacute;gal &agrave;</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-3">
+        <label class="form-label" for="th-value">Seuil</label>
+        <input type="number" step="any" class="form-control" id="th-value" value="100">
+      </div>
+    </div>
+    <p class="form-text mb-0">Ex. : plus de 100 erreurs par heure (mesure &laquo; nombre de logs &raquo; + requ&ecirc;te <code>level:ERROR</code> + fen&ecirc;tre 1 heure).</p>
+  </div>
+  <div class="col-12 cond-group d-none" id="group-pattern">
+    <div class="row g-2">
+      <div class="col-12 col-md-8">
+        <label class="form-label" for="pat-regex">Pattern (regex)</label>
+        <input type="text" class="form-control" id="pat-regex" maxlength="200" placeholder="timeout|connection refused">
+      </div>
+      <div class="col-12 col-md-4">
+        <label class="form-label" for="pat-min">Nombre minimum de logs</label>
+        <input type="number" min="1" class="form-control" id="pat-min" value="1">
+      </div>
+    </div>
+    <p class="form-text mb-0">Le pattern est cherch&eacute; dans le message de chaque log, sans tenir compte des majuscules.</p>
+  </div>
+  <div class="col-12 cond-group d-none" id="group-absence">
+    <p class="form-text mb-0">L'alerte se d&eacute;clenche quand <strong>aucun</strong> log n'arrive pendant la fen&ecirc;tre (utilisez la requ&ecirc;te ci-dessous pour surveiller un service pr&eacute;cis).</p>
+  </div>
+  <div class="col-12 cond-group d-none" id="group-anomaly">
+    <div class="row g-2">
+      <div class="col-12 col-md-4">
+        <label class="form-label" for="an-factor">Facteur d'anomalie</label>
+        <input type="number" min="1.5" max="20" step="0.5" class="form-control" id="an-factor" value="3">
+      </div>
+    </div>
+    <p class="form-text mb-0">Alerte si le volume de logs de la fen&ecirc;tre est au moins N fois sup&eacute;rieur &agrave; la moyenne des 6 fen&ecirc;tres pr&eacute;c&eacute;dentes.</p>
+  </div>
+
+  <div class="col-12">
+    <label class="form-label fw-bold" for="rule-query">&Eacute;diteur de requ&ecirc;te Elasticsearch (optionnel)</label>
+    <textarea class="form-control font-monospace" id="rule-query" rows="2" maxlength="500"
+              placeholder="level:ERROR AND service:api"></textarea>
+    <div class="form-text">Syntaxe Lucene : <code>level:(ERROR OR CRITICAL)</code>, <code>service:nginx AND status_code:[500 TO 599]</code>, <code>message:"connection refused"</code>.</div>
+  </div>
+
+  <div class="col-6 col-md-3">
+    <label class="form-label fw-bold" for="rule-cooldown">Cooldown (minutes)</label>
+    <input type="number" min="0" max="1440" class="form-control" id="rule-cooldown" value="30">
+  </div>
+  <div class="col-12 col-md-5">
+    <span class="form-label fw-bold d-block">Canaux de notification</span>
+    {% for c in channels %}
+    <div class="form-check form-check-inline">
+      <input class="form-check-input" type="checkbox" id="ch-{{ c }}" value="{{ c }}">
+      <label class="form-check-label" for="ch-{{ c }}">{{ 'Email' if c == 'email' else 'Webhook' }}</label>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="col-12 col-md-4 d-flex align-items-end">
+    <div class="form-check">
+      <input class="form-check-input" type="checkbox" id="rule-enabled" checked>
+      <label class="form-check-label" for="rule-enabled">R&egrave;gle active d&egrave;s l'enregistrement</label>
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div id="rule-error" class="alert alert-danger d-none" role="alert"></div>
+    <output id="test-result" class="alert alert-info d-none" for="btn-test"></output>
+    <div class="d-flex flex-wrap gap-2">
+      <button type="button" class="btn btn-secondary" id="btn-test">Tester la r&egrave;gle</button>
+      <button type="submit" class="btn btn-primary" id="btn-save">Enregistrer la r&egrave;gle</button>
+      <button type="reset" class="btn btn-outline-secondary" id="btn-reset">R&eacute;initialiser</button>
+    </div>
+  </div>
+</form>
+{% else %}
+<p class="alert alert-secondary small">Votre r&ocirc;le (Analyste) permet de consulter les r&egrave;gles ; la cr&eacute;ation est r&eacute;serv&eacute;e aux r&ocirc;les DevOps et Administrateur.</p>
+{% endif %}
+
+<h2 class="lw-section-title">R&egrave;gles enregistr&eacute;es</h2>
+<div id="list-error" class="alert alert-danger d-none" role="alert"></div>
+<div class="table-responsive">
+  <table class="table table-sm table-bordered align-middle mb-1">
+    <thead>
+      <tr>
+        <th scope="col">Nom</th>
+        <th scope="col">Gravit&eacute;</th>
+        <th scope="col">Condition</th>
+        <th scope="col">Fen&ecirc;tre</th>
+        <th scope="col">Canaux</th>
+        <th scope="col">&Eacute;tat</th>
+        {% if can_edit %}<th scope="col">Actions</th>{% endif %}
+      </tr>
+    </thead>
+    <tbody id="rules-body"><tr><td colspan="{{ 7 if can_edit else 6 }}" class="text-muted text-center">Chargement&hellip;</td></tr></tbody>
+  </table>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/alert_rules.js') }}"></script>
+{% endblock %}

@@ -6,6 +6,7 @@ from flask import Blueprint, current_app, g, redirect, render_template, request,
 from flask_wtf.csrf import generate_csrf
 from redis.exceptions import RedisError
 
+from .alert_rules import CHANNELS, NUMERIC_FIELDS, SEVERITIES, WINDOWS
 from .auth import COOKIE_NAME, UPLOAD_ROLES, load_session
 from .search import LEVELS
 from .webutil import safe_next
@@ -22,6 +23,7 @@ NAV_ITEMS = (
     ("files", "Fichiers", "pages.files_page"),
     ("history", "Historique", "pages.history_page"),
     ("kibana", "Kibana", "pages.kibana_page"),
+    ("alerts", "Alertes", "pages.alert_rules_page"),
 )
 
 ROLE_LABELS = {"devops": "DevOps", "analyste": "Analyste", "admin": "Administrateur"}
@@ -116,3 +118,10 @@ def files_page():
 @page_login_required
 def history_page():
     return render_template("history.html")
+
+
+@bp.get("/alertes/regles")
+@page_login_required
+def alert_rules_page():
+    return render_template("alert_rules.html", can_edit=g.user["role"] in UPLOAD_ROLES, windows=list(WINDOWS),
+                           severities=SEVERITIES, numeric_fields=NUMERIC_FIELDS, channels=CHANNELS)
