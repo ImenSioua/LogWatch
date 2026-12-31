@@ -80,9 +80,13 @@ def test_users_index_is_unique_on_username():
 def test_all_indexes_include_users(app):
     app.extensions["files_collection"] = FakeCollection()
     app.extensions["search_history_collection"] = FakeCollection()
+    app.extensions["alert_rules_collection"] = FakeCollection()
+    app.extensions["alerts_collection"] = FakeCollection()
     with app.app_context():
         ensure_all_indexes()
     assert ("username", {"unique": True}) in app.users.indexes
+    assert ("rule_id", {"unique": True}) in app.extensions["alert_rules_collection"].indexes
+    assert ("status", {}) in app.extensions["alerts_collection"].indexes
 
 
 # ---------- connexion ----------
