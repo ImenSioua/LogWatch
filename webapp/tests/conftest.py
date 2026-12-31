@@ -133,6 +133,16 @@ class FakeRedis:
         self._check()
         return self.values.get(key)
 
+    def set(self, key, value, ex=None):
+        self._check()
+        self.values[key] = value
+        if ex is not None:
+            self.ttls[key] = ex
+
+    def exists(self, key):
+        self._check()
+        return int(key in self.values or key in self.hashes)
+
     def setex(self, key, seconds, value):
         self._check()
         self.values[key] = value

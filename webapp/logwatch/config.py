@@ -29,6 +29,9 @@ class Config:
     INGESTION_STABLE_S = int(os.environ.get("INGESTION_STABLE_S", "20"))     # comptage inchange = termine
     WORKER_HEARTBEAT_FILE = os.environ.get("WORKER_HEARTBEAT_FILE", "/run/logwatch/worker_alive")
 
+    # Worker d'alerting (LW-105, LW-112)
+    ALERT_CHECK_INTERVAL_S = max(5, int(os.environ.get("ALERT_CHECK_INTERVAL_S", "60")))  # verification des regles
+
     # Recherche (LW-54)
     SEARCH_PAGE_SIZE = int(os.environ.get("SEARCH_PAGE_SIZE", "50"))        # 50 logs par page (cahier)
     SEARCH_TIMEOUT_S = int(os.environ.get("SEARCH_TIMEOUT_S", "10"))        # delai maximum d'une recherche

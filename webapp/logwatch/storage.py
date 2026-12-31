@@ -162,3 +162,11 @@ def build_job(file_id, file_type, rows):
 def enqueue_ingestion(file_id, file_type, rows):
     """LPUSH du job ; le Worker fait BRPOP (conception B.6 : queue:ingestion)."""
     redis_client().lpush(QUEUE_INGESTION, build_job(file_id, file_type, rows))
+
+
+# Cycle de vie d'une alerte (schema B.5) : open -> acknowledged | snoozed -> resolved
+ALERT_OPEN = "open"
+ALERT_ACKNOWLEDGED = "acknowledged"
+ALERT_SNOOZED = "snoozed"
+ALERT_RESOLVED = "resolved"
+ALERT_ACTIVE_STATUSES = (ALERT_OPEN, ALERT_ACKNOWLEDGED, ALERT_SNOOZED)  # l'incident n'est pas termine
