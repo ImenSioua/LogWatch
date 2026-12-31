@@ -86,8 +86,20 @@ def check_rule(rule, alerts, redis_client, es, now=None):
     return "triggered"
 
 
+def unsnooze_expired(alerts, now):
+    """Une alerte suspendue (snooze) redevient ouverte quand sa pause est terminee. Retourne le nombre reveille."""
+    count = 0
+    for alert in list(alerts.find({"status": storage.ALERT_SNOOZED, "snoozed_until": {"$lte": now}})):
+        alerts.update_one({"alert_id": alert["alert_id"], "status": storage.ALERT_SNOOZED},
+                          {"$set": {"status": storage.ALERT_OPEN, "snoozed_until": None}})
+        count += 1
+    return count
+
+
 def run_cycle(rules, alerts, redis_client, es, now=None):
     """Verifie toutes les regles actives. Une regle en erreur ne bloque pas les autres."""
+    now = now or datetime.now(timezone.utc)
+    unsnooze_expired(alerts, now)
     counts = {"triggered": 0, "silenced": 0, "ok": 0, "skipped": 0, "error": 0}
     for rule in list(rules.find({"enabled": True})):
         try:
