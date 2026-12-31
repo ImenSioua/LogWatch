@@ -132,6 +132,25 @@ SPEC = {
                      "responses": {"201": {"description": "Regle creee.", "content": {"application/json": {
                          "schema": {"$ref": "#/components/schemas/AlertRule"}}}},
                          "400": _err("Regle invalide (invalid_rule)."), **_COMMON}}},
+        "/api/v1/alert-rules/test": {
+            "post": {"tags": ["Alertes"], "summary": "Tester une regle avant de l'enregistrer",
+                     "description": ("Reserve aux roles devops et admin. Mesure la regle sur sa fenetre avec les logs "
+                                     "reels et indique si elle se declencherait ; rien n'est enregistre."),
+                     "parameters": [{"name": "X-CSRFToken", "in": "header", "required": True, "schema": {"type": "string"}}],
+                     "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                         "$ref": "#/components/schemas/AlertRule"}}}},
+                     "responses": {"200": {"description": "Resultat du test.", "content": {"application/json": {
+                         "schema": {"$ref": "#/components/schemas/AlertTestResult"}}}},
+                         "400": _err("Regle invalide (invalid_rule) ou requete Elasticsearch invalide (invalid_query)."),
+                         **_COMMON}}},
+        "/api/v1/alert-rules/{rule_id}/test": {
+            "post": {"tags": ["Alertes"], "summary": "Tester une regle enregistree",
+                     "parameters": [{"name": "rule_id", "in": "path", "required": True, "schema": {"type": "string"}},
+                                    {"name": "X-CSRFToken", "in": "header", "required": True, "schema": {"type": "string"}}],
+                     "responses": {"200": {"description": "Resultat du test.", "content": {"application/json": {
+                         "schema": {"$ref": "#/components/schemas/AlertTestResult"}}}},
+                         "400": _err("Requete Elasticsearch invalide (invalid_query)."),
+                         "404": _err("Regle introuvable (rule_not_found)."), **_COMMON}}},
         "/api/v1/alert-rules/{rule_id}": {
             "get": {"tags": ["Alertes"], "summary": "Detail d'une regle",
                     "parameters": [{"name": "rule_id", "in": "path", "required": True, "schema": {"type": "string"}}],
@@ -331,6 +350,10 @@ SPEC = {
             "enabled": {"type": "boolean", "default": True},
             "created_by": {"type": "string", "readOnly": True},
             "created_at": {"type": "string", "format": "date-time", "readOnly": True}}},
+        "AlertTestResult": {"type": "object", "properties": {
+            "triggered": {"type": "boolean"}, "value": {"type": "number", "nullable": True},
+            "window": {"type": "string"}, "message": {"type": "string"},
+            "samples": {"type": "array", "items": {"type": "object"}}}},
         "Stats": {"type": "object", "properties": {
             "generated_at": {"type": "string", "format": "date-time"},
             "total_logs": {"type": "integer"}, "logs_today": {"type": "integer"},

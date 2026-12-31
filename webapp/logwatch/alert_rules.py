@@ -9,18 +9,20 @@ import uuid
 from datetime import datetime, timezone
 from functools import wraps
 
-from flask import Blueprint, g, jsonify, request
+from elasticsearch import ApiError, BadRequestError, TransportError
+from flask import Blueprint, current_app, g, jsonify, request
 from pymongo.errors import PyMongoError
 from redis.exceptions import RedisError
 
 from . import storage
+from .alert_engine import WINDOWS, InvalidQuery, evaluate_rule
 from .auth import ROLES, UPLOAD_ROLES, login_required, role_required
+from .search import es_client
 
 bp = Blueprint("alert_rules", __name__)
 log = logging.getLogger("logwatch.alert_rules")
 
 CONDITION_TYPES = ("threshold", "pattern", "absence", "anomaly")
-WINDOWS = {"5m": 5, "15m": 15, "1h": 60, "24h": 1440}  # fenetre -> minutes
 SEVERITIES = ("Low", "Medium", "High", "Critical")
 AGGS = ("count", "avg", "max", "min", "sum")
 OPERATORS = (">", ">=", "<", "<=", "==")
@@ -196,6 +198,38 @@ def create_rule():
     log.info("Regle d'alerte creee", extra={"context": {
         "rule_id": doc["rule_id"], "name": doc["name"], "by": g.user["username"]}})
     return jsonify(public_rule(doc)), 201
+
+
+def _run_test(rule):
+    """Test avant activation (cahier : "Test de la regle avant activation") : rien n'est enregistre."""
+    try:
+        result = evaluate_rule(rule, es_client().options(
+            request_timeout=current_app.config["SEARCH_TIMEOUT_S"]))
+    except (BadRequestError, InvalidQuery):
+        return _error("invalid_query", "Requete Elasticsearch invalide : verifiez la syntaxe "
+                      "(ex. level:ERROR AND service:api) ou le motif (regex).", 400)
+    except (ApiError, TransportError):
+        log.error("Elasticsearch indisponible (test de regle)", exc_info=True)
+        return _error("service_unavailable", "Elasticsearch est indisponible, reessayez.", 503)
+    return jsonify(result)
+
+
+@bp.post("/api/v1/alert-rules/test")
+@role_required(*WRITE_ROLES)
+@handle_errors
+def test_draft_rule():
+    """Teste une regle en cours de saisie (formulaire), sans l'enregistrer."""
+    return _run_test(validate_rule(_body()))
+
+
+@bp.post("/api/v1/alert-rules/<rule_id>/test")
+@role_required(*WRITE_ROLES)
+@handle_errors
+def test_saved_rule(rule_id):
+    rule = find_rule(rule_id)
+    if rule is None:
+        return _error("rule_not_found", "Regle introuvable.", 404)
+    return _run_test(rule)
 
 
 @bp.get("/api/v1/alert-rules/<rule_id>")
