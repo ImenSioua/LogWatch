@@ -284,3 +284,28 @@ def test_history_page_structure_and_menu(client):
 
 def test_history_page_requires_login(client):
     assert client.get("/historique", headers=HTML).status_code == 302
+
+
+def test_alert_rules_page_has_the_form_of_the_cahier(client):
+    form_login(client)
+    r = client.get("/alertes/regles")
+    page = r.data.decode()
+    assert r.status_code == 200
+    for needle in ('id="rule-form"', 'id="rule-name"', 'id="rule-description"', 'id="cond-type"',
+                   "Seuil num&eacute;rique", "Pattern de texte (regex)", "Absence de logs (silence alarm)",
+                   "Anomalie d&eacute;tect&eacute;e", 'id="rule-window"', '<option value="5m">', '<option value="24h">',
+                   'id="rule-severity"', ">Low<", ">Critical<", 'id="rule-query"', "&Eacute;diteur de requ&ecirc;te",
+                   'id="btn-test"', 'id="btn-save"', 'id="rules-body"', "js/alert_rules.js"):
+        assert needle in page, needle
+    assert "<script>" not in page
+    assert ">Alertes<" in client.get("/").data.decode()
+
+
+def test_alert_rules_page_is_read_only_for_analyste(app, client):
+    login_as(client, app, role="analyste")
+    page = client.get("/alertes/regles").data.decode()
+    assert 'id="rule-form"' not in page and 'data-can-edit="no"' in page and 'id="rules-body"' in page
+
+
+def test_alert_rules_page_requires_login(client):
+    assert client.get("/alertes/regles", headers=HTML).status_code == 302
