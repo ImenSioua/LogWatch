@@ -172,6 +172,62 @@ SPEC = {
                                        "schema": {"type": "string"}}],
                        "responses": {"200": {"description": "Regle supprimee."},
                                      "404": _err("Regle introuvable (rule_not_found)."), **_COMMON}}},
+        "/api/v1/alerts": {
+            "get": {"tags": ["Alertes"], "summary": "Liste des alertes declenchees",
+                    "description": "Alertes actives (status=active) ou historique complet (status=all), les plus recentes d'abord.",
+                    "parameters": [
+                        {"name": "status", "in": "query", "schema": {"type": "string", "default": "all", "enum": [
+                            "all", "active", "open", "acknowledged", "snoozed", "resolved"]}},
+                        {"name": "page", "in": "query", "schema": {"type": "integer", "minimum": 1, "default": 1}},
+                        {"name": "page_size", "in": "query", "schema": {"type": "integer", "default": 20,
+                                                                         "maximum": 100}}],
+                    "responses": {"200": {"description": "Page d'alertes.", "content": {"application/json": {
+                        "schema": {"type": "object", "properties": {
+                            "total": {"type": "integer"}, "page": {"type": "integer"}, "page_size": {"type": "integer"},
+                            "alerts": {"type": "array", "items": {"$ref": "#/components/schemas/Alert"}}}}}}},
+                        "400": _err("Parametre invalide (invalid_status, invalid_page)."), **_COMMON}}},
+        "/api/v1/alerts/{alert_id}": {
+            "get": {"tags": ["Alertes"], "summary": "Detail d'une alerte",
+                    "parameters": [{"name": "alert_id", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "Alerte.", "content": {"application/json": {
+                        "schema": {"$ref": "#/components/schemas/Alert"}}}},
+                        "404": _err("Alerte introuvable (alert_not_found)."), **_COMMON}}},
+        "/api/v1/alerts/{alert_id}/acknowledge": {
+            "post": {"tags": ["Alertes"], "summary": "Acknowledge : marquer l'alerte comme vue",
+                     "description": "Roles devops et admin. Depuis open ou snoozed.",
+                     "parameters": [{"name": "alert_id", "in": "path", "required": True, "schema": {"type": "string"}}, {"name": "X-CSRFToken", "in": "header", "required": True, "schema": {"type": "string"}}],
+                     "responses": {"200": {"description": "Alerte mise a jour.", "content": {"application/json": {
+                         "schema": {"$ref": "#/components/schemas/Alert"}}}},
+                         "404": _err("Alerte introuvable (alert_not_found)."),
+                         "409": _err("Action impossible dans le statut actuel (invalid_transition)."), **_COMMON}}},
+        "/api/v1/alerts/{alert_id}/resolve": {
+            "post": {"tags": ["Alertes"], "summary": "Resolve : resoudre l'alerte",
+                     "description": "Roles devops et admin. Termine l'incident (sert au calcul du MTTR).",
+                     "parameters": [{"name": "alert_id", "in": "path", "required": True, "schema": {"type": "string"}}, {"name": "X-CSRFToken", "in": "header", "required": True, "schema": {"type": "string"}}],
+                     "responses": {"200": {"description": "Alerte mise a jour.", "content": {"application/json": {
+                         "schema": {"$ref": "#/components/schemas/Alert"}}}},
+                         "404": _err("Alerte introuvable (alert_not_found)."),
+                         "409": _err("Action impossible dans le statut actuel (invalid_transition)."), **_COMMON}}},
+        "/api/v1/alerts/{alert_id}/snooze": {
+            "post": {"tags": ["Alertes"], "summary": "Snooze : mettre l'alerte en pause",
+                     "description": "Roles devops et admin. Pause de 5 a 1440 minutes (60 par defaut) ; l'alerte redevient ouverte ensuite.",
+                     "parameters": [{"name": "alert_id", "in": "path", "required": True, "schema": {"type": "string"}}, {"name": "X-CSRFToken", "in": "header", "required": True, "schema": {"type": "string"}}],
+                     "requestBody": {"content": {"application/json": {"schema": {"type": "object", "properties": {
+                         "minutes": {"type": "integer", "minimum": 5, "maximum": 1440, "default": 60}}}}}},
+                     "responses": {"200": {"description": "Alerte mise a jour.", "content": {"application/json": {
+                         "schema": {"$ref": "#/components/schemas/Alert"}}}},
+                         "404": _err("Alerte introuvable (alert_not_found)."),
+                         "409": _err("Action impossible dans le statut actuel (invalid_transition)."), **_COMMON}}},
+        "/api/v1/alerts/{alert_id}/comments": {
+            "post": {"tags": ["Alertes"], "summary": "Commenter une alerte",
+                     "description": "Roles devops et admin. Commentaire de 1 a 1000 caracteres.",
+                     "parameters": [{"name": "alert_id", "in": "path", "required": True, "schema": {"type": "string"}}, {"name": "X-CSRFToken", "in": "header", "required": True, "schema": {"type": "string"}}],
+                     "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                         "type": "object", "required": ["text"], "properties": {"text": {"type": "string"}}}}}},
+                     "responses": {"201": {"description": "Commentaire ajoute (alerte renvoyee).", "content": {
+                         "application/json": {"schema": {"$ref": "#/components/schemas/Alert"}}}},
+                         "400": _err("Commentaire invalide (invalid_comment)."),
+                         "404": _err("Alerte introuvable (alert_not_found)."), **_COMMON}}},
         "/users": {
             "get": {"tags": ["Utilisateurs"], "summary": "Liste des utilisateurs",
                     "description": "Reserve au role admin. Le mot de passe n'est jamais renvoye.",
@@ -350,6 +406,22 @@ SPEC = {
             "enabled": {"type": "boolean", "default": True},
             "created_by": {"type": "string", "readOnly": True},
             "created_at": {"type": "string", "format": "date-time", "readOnly": True}}},
+        "Alert": {"type": "object", "properties": {
+            "alert_id": {"type": "string"}, "rule_id": {"type": "string"}, "rule_name": {"type": "string"},
+            "severity": {"type": "string", "enum": ["Low", "Medium", "High", "Critical"]},
+            "status": {"type": "string", "enum": ["open", "acknowledged", "snoozed", "resolved"]},
+            "level": {"type": "integer", "description": "Niveau d'escalade (1 a 3)."},
+            "value": {"type": "number", "nullable": True}, "message": {"type": "string"},
+            "occurrences": {"type": "integer"},
+            "triggered_at": {"type": "string", "format": "date-time"},
+            "last_seen_at": {"type": "string", "format": "date-time"},
+            "acknowledged_by": {"type": "string", "nullable": True},
+            "acknowledged_at": {"type": "string", "format": "date-time", "nullable": True},
+            "resolved_at": {"type": "string", "format": "date-time", "nullable": True},
+            "snoozed_until": {"type": "string", "format": "date-time", "nullable": True},
+            "comments": {"type": "array", "items": {"type": "object", "properties": {
+                "comment_id": {"type": "string"}, "username": {"type": "string"}, "text": {"type": "string"},
+                "at": {"type": "string", "format": "date-time"}}}}}},
         "AlertTestResult": {"type": "object", "properties": {
             "triggered": {"type": "boolean"}, "value": {"type": "number", "nullable": True},
             "window": {"type": "string"}, "message": {"type": "string"},

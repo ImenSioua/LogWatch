@@ -7,6 +7,7 @@ from flask import Flask, g, jsonify, render_template, request
 from flask_wtf.csrf import CSRFProtect, generate_csrf
 
 from .alert_rules import bp as alert_rules_bp
+from .alerts import bp as alerts_bp
 from .api import bp as api_bp
 from .auth import bp as auth_bp
 from .clients import check_all
@@ -64,6 +65,7 @@ def create_app(test_config=None, run_startup_checks=True):
     app.register_blueprint(search_bp)
     app.register_blueprint(users_bp)
     app.register_blueprint(alert_rules_bp)
+    app.register_blueprint(alerts_bp)
 
     @app.errorhandler(404)
     def not_found(_e):

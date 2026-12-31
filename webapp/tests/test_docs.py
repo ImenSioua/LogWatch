@@ -27,7 +27,7 @@ def test_spec_documents_every_api_route(app, client):
     documented = set(client.get("/api/openapi.json").get_json()["paths"])
     for rule in app.url_map.iter_rules():
         if rule.rule.startswith("/api/v1"):
-            assert rule.rule.replace("<log_id>", "{id}").replace("<rule_id>", "{rule_id}") in documented, rule.rule
+            assert rule.rule.replace("<log_id>", "{id}").replace("<rule_id>", "{rule_id}").replace("<alert_id>", "{alert_id}") in documented, rule.rule
     for path in ("/login", "/logout", "/me", "/csrf-token", "/upload", "/search", "/search/export", "/users"):
         assert path in documented
     assert "/users/{user_id}" in documented

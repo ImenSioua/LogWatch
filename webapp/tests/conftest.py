@@ -17,6 +17,8 @@ def _matches(doc, flt):
                 return False
             if "$lt" in cond and not (value is not None and value < cond["$lt"]):
                 return False
+            if "$in" in cond and value not in cond["$in"]:
+                return False
         elif value != cond:
             return False
     return True
@@ -59,7 +61,9 @@ class FakeCollection:
     def update_one(self, flt, update):
         for d in self.docs:
             if _matches(d, flt):
-                d.update(update["$set"])
+                d.update(update.get("$set", {}))
+                for field, item in update.get("$push", {}).items():
+                    d.setdefault(field, []).append(item)
                 return SimpleNamespace(modified_count=1, matched_count=1)
         return SimpleNamespace(modified_count=0, matched_count=0)
 
