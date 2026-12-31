@@ -160,6 +160,8 @@ def attach_fakes(app):
     app.extensions["files_collection"] = FakeCollection()
     app.extensions["redis"] = FakeRedis()
     app.extensions["users_collection"] = FakeCollection()
+    app.extensions["alert_rules_collection"] = FakeCollection()
+    app.extensions["alerts_collection"] = FakeCollection()
     return app.extensions["files_collection"], app.extensions["redis"]
 
 

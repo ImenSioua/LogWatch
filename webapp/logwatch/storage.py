@@ -12,6 +12,8 @@ log = logging.getLogger("logwatch.storage")
 FILES_COLLECTION = "files"
 SEARCH_HISTORY_COLLECTION = "search_history"
 USERS_COLLECTION = "users"
+ALERT_RULES_COLLECTION = "alert_rules"
+ALERTS_COLLECTION = "alerts"
 QUEUE_INGESTION = "queue:ingestion"
 
 # Cycle de vie d'un fichier : pending -> ingesting -> indexed | failed
@@ -43,6 +45,14 @@ def users_collection():
     return _collection(USERS_COLLECTION)
 
 
+def alert_rules_collection():
+    return _collection(ALERT_RULES_COLLECTION)
+
+
+def alerts_collection():
+    return _collection(ALERTS_COLLECTION)
+
+
 def redis_client():
     ext = current_app.extensions
     if "redis" not in ext:
@@ -67,10 +77,24 @@ def ensure_users_indexes(collection):
     collection.create_index("username", unique=True)
 
 
+def ensure_alert_rules_indexes(collection):
+    """Identifiant de regle unique + filtre sur enabled (le worker ne lit que les regles actives)."""
+    collection.create_index("rule_id", unique=True)
+    collection.create_index("enabled")
+
+
+def ensure_alerts_indexes(collection):
+    """Index sur status et rule_id (schema B.5 de la conception : alertes actives, historique). Idempotent."""
+    collection.create_index("status")
+    collection.create_index("rule_id")
+
+
 def ensure_all_indexes():
     ensure_indexes(files_collection())
     ensure_search_history_indexes(search_history_collection())
     ensure_users_indexes(users_collection())
+    ensure_alert_rules_indexes(alert_rules_collection())
+    ensure_alerts_indexes(alerts_collection())
 
 
 def new_search_history_document(criteria, results_count, duration_ms, user_id=None):

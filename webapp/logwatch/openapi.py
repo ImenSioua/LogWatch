@@ -54,6 +54,7 @@ SPEC = {
         {"name": "Upload", "description": "Televersement de fichiers de logs (CSV, JSON, TXT)."},
         {"name": "Fichiers", "description": "Fichiers televerses (MongoDB)."},
         {"name": "Utilisateurs", "description": "Gestion des comptes et des roles (administrateur uniquement)."},
+        {"name": "Alertes", "description": "Regles d'alerte du module G (creation : DevOps et Admin)."},
         {"name": "Statistiques", "description": "Chiffres globaux."},
         {"name": "Historique", "description": "Dernieres recherches de l'utilisateur."},
     ],
@@ -115,6 +116,43 @@ SPEC = {
                 "401": _COMMON["401"], "403": _COMMON["403"],
                 "500": _err("Ecriture du fichier impossible (storage_error)."),
                 "503": _COMMON["503"]}}},
+        "/api/v1/alert-rules": {
+            "get": {"tags": ["Alertes"], "summary": "Liste des regles d'alerte",
+                    "responses": {"200": {"description": "Regles (les plus recentes d'abord).", "content": {
+                        "application/json": {"schema": {"type": "object", "properties": {"rules": {
+                            "type": "array", "items": {"$ref": "#/components/schemas/AlertRule"}}}}}}},
+                        **_COMMON}},
+            "post": {"tags": ["Alertes"], "summary": "Creer une regle d'alerte",
+                     "description": ("Reserve aux roles devops et admin. Condition : seuil numerique (threshold), "
+                                     "motif (pattern), absence de logs (absence) ou anomalie (anomaly)."),
+                     "parameters": [{"name": "X-CSRFToken", "in": "header", "required": True,
+                                     "schema": {"type": "string"}}],
+                     "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                         "$ref": "#/components/schemas/AlertRule"}}}},
+                     "responses": {"201": {"description": "Regle creee.", "content": {"application/json": {
+                         "schema": {"$ref": "#/components/schemas/AlertRule"}}}},
+                         "400": _err("Regle invalide (invalid_rule)."), **_COMMON}}},
+        "/api/v1/alert-rules/{rule_id}": {
+            "get": {"tags": ["Alertes"], "summary": "Detail d'une regle",
+                    "parameters": [{"name": "rule_id", "in": "path", "required": True, "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "Regle.", "content": {"application/json": {
+                        "schema": {"$ref": "#/components/schemas/AlertRule"}}}},
+                        "404": _err("Regle introuvable (rule_not_found)."), **_COMMON}},
+            "patch": {"tags": ["Alertes"], "summary": "Modifier une regle (devops, admin)",
+                      "description": "Les champs envoyes remplacent les anciens ; la regle complete est revalidee.",
+                      "parameters": [{"name": "rule_id", "in": "path", "required": True, "schema": {"type": "string"}},
+                                     {"name": "X-CSRFToken", "in": "header", "required": True,
+                                      "schema": {"type": "string"}}],
+                      "responses": {"200": {"description": "Regle modifiee.", "content": {"application/json": {
+                          "schema": {"$ref": "#/components/schemas/AlertRule"}}}},
+                          "400": _err("Regle invalide (invalid_rule)."),
+                          "404": _err("Regle introuvable (rule_not_found)."), **_COMMON}},
+            "delete": {"tags": ["Alertes"], "summary": "Supprimer une regle (devops, admin)",
+                       "parameters": [{"name": "rule_id", "in": "path", "required": True, "schema": {"type": "string"}},
+                                      {"name": "X-CSRFToken", "in": "header", "required": True,
+                                       "schema": {"type": "string"}}],
+                       "responses": {"200": {"description": "Regle supprimee."},
+                                     "404": _err("Regle introuvable (rule_not_found)."), **_COMMON}}},
         "/users": {
             "get": {"tags": ["Utilisateurs"], "summary": "Liste des utilisateurs",
                     "description": "Reserve au role admin. Le mot de passe n'est jamais renvoye.",
@@ -273,6 +311,26 @@ SPEC = {
             "total": {"type": "integer"}, "page": {"type": "integer"}, "page_size": {"type": "integer"},
             "pages": {"type": "integer"},
             "history": {"type": "array", "items": {"$ref": "#/components/schemas/HistoryItem"}}}},
+        "AlertRule": {"type": "object", "required": ["name", "condition", "window", "severity"], "properties": {
+            "rule_id": {"type": "string", "readOnly": True},
+            "name": {"type": "string", "example": "Temps de reponse trop eleve"},
+            "description": {"type": "string"},
+            "condition": {"type": "object", "required": ["type"], "properties": {
+                "type": {"type": "string", "enum": ["threshold", "pattern", "absence", "anomaly"]},
+                "agg": {"type": "string", "enum": ["count", "avg", "max", "min", "sum"]},
+                "field": {"type": "string", "example": "response_time_ms"},
+                "operator": {"type": "string", "enum": [">", ">=", "<", "<=", "=="]},
+                "threshold": {"type": "number", "example": 3000},
+                "pattern": {"type": "string"}, "min_matches": {"type": "integer"},
+                "factor": {"type": "number"}}},
+            "window": {"type": "string", "enum": ["5m", "15m", "1h", "24h"]},
+            "severity": {"type": "string", "enum": ["Low", "Medium", "High", "Critical"]},
+            "es_query": {"type": "string", "description": "Requete Elasticsearch (query_string) optionnelle."},
+            "cooldown_minutes": {"type": "integer", "default": 30},
+            "channels": {"type": "array", "items": {"type": "string", "enum": ["email", "webhook"]}},
+            "enabled": {"type": "boolean", "default": True},
+            "created_by": {"type": "string", "readOnly": True},
+            "created_at": {"type": "string", "format": "date-time", "readOnly": True}}},
         "Stats": {"type": "object", "properties": {
             "generated_at": {"type": "string", "format": "date-time"},
             "total_logs": {"type": "integer"}, "logs_today": {"type": "integer"},
