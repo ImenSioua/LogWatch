@@ -6,6 +6,7 @@ Cycle de vie (schema B.5) : open -> acknowledged | snoozed -> resolved.
 """
 import logging
 import uuid
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from functools import wraps
 
@@ -25,6 +26,9 @@ SNOOZE_DEFAULT = 60
 COMMENT_MAX = 1000
 PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX = 20, 100
 STATUS_FILTERS = (*storage.ALERT_ACTIVE_STATUSES, storage.ALERT_RESOLVED, "active", "all")
+STATS_DAYS = 30        # periode des statistiques
+PER_DAY_DAYS = 14      # jours du graphique "alertes par jour"
+STATS_MAX_ALERTS = 5000
 DATE_FIELDS = ("triggered_at", "last_seen_at", "acknowledged_at", "resolved_at", "snoozed_until")
 
 # statut de depart autorises pour chaque action
@@ -51,14 +55,18 @@ def handle_errors(view):
     return wrapper
 
 
+def as_utc(moment):
+    """MongoDB rend des dates sans fuseau (UTC) : on l'ajoute pour que le navigateur affiche la bonne heure."""
+    return moment.replace(tzinfo=timezone.utc) if moment.tzinfo is None else moment
+
+
 def public_alert(doc):
     out = {k: v for k, v in doc.items() if k != "_id"}
     for field in DATE_FIELDS:
         if out.get(field) is not None:
-            out[field] = out[field].isoformat()
-    out["comments"] = [{**c, "at": c["at"].isoformat()} for c in out.get("comments", [])]
+            out[field] = as_utc(out[field]).isoformat()
+    out["comments"] = [{**c, "at": as_utc(c["at"]).isoformat()} for c in out.get("comments", [])]
     return out
-
 
 def _body():
     data = request.get_json(silent=True)
@@ -94,6 +102,35 @@ def list_alerts():
                     "alerts": [public_alert(a) for a in rows]})
 
 
+@bp.get("/api/v1/alerts/stats")
+@login_required
+@handle_errors
+def stats():
+    """Statistiques du dashboard : alertes par jour, top 10 des regles, MTTR (cahier, module G)."""
+    now = datetime.now(timezone.utc)
+    since = now - timedelta(days=STATS_DAYS)
+    alerts = storage.alerts_collection()
+    recent = list(alerts.find({"triggered_at": {"$gte": since}}).limit(STATS_MAX_ALERTS))
+    per_day = {(now - timedelta(days=i)).date().isoformat(): 0 for i in range(PER_DAY_DAYS - 1, -1, -1)}
+    durations = []
+    for alert in recent:
+        day = as_utc(alert["triggered_at"]).date().isoformat()
+        if day in per_day:
+            per_day[day] += 1
+        if alert.get("resolved_at") is not None:
+            durations.append((as_utc(alert["resolved_at"]) - as_utc(alert["triggered_at"])).total_seconds() / 60)
+    top = Counter(a["rule_name"] for a in recent).most_common(10)
+    return jsonify({
+        "generated_at": now.isoformat(),
+        "period_days": STATS_DAYS,
+        "active": alerts.count_documents({"status": {"$in": list(storage.ALERT_ACTIVE_STATUSES)}}),
+        "total": len(recent),
+        "resolved": len(durations),
+        "mttr_minutes": round(sum(durations) / len(durations), 1) if durations else None,
+        "per_day": [{"date": d, "count": c} for d, c in per_day.items()],
+        "top_rules": [{"rule_name": name, "count": count} for name, count in top],
+    })
+    
 @bp.get("/api/v1/alerts/<alert_id>")
 @login_required
 @handle_errors

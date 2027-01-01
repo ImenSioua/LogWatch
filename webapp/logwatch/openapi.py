@@ -186,6 +186,19 @@ SPEC = {
                             "total": {"type": "integer"}, "page": {"type": "integer"}, "page_size": {"type": "integer"},
                             "alerts": {"type": "array", "items": {"$ref": "#/components/schemas/Alert"}}}}}}},
                         "400": _err("Parametre invalide (invalid_status, invalid_page)."), **_COMMON}}},
+        "/api/v1/alerts/stats": {
+            "get": {"tags": ["Alertes"], "summary": "Statistiques des alertes",
+                    "description": ("Sur 30 jours : alertes par jour (14 derniers jours), top 10 des regles les plus "
+                                    "frequentes, MTTR (temps moyen de resolution, en minutes)."),
+                    "responses": {"200": {"description": "Statistiques.", "content": {"application/json": {
+                        "schema": {"type": "object", "properties": {
+                            "active": {"type": "integer"}, "total": {"type": "integer"}, "resolved": {"type": "integer"},
+                            "mttr_minutes": {"type": "number", "nullable": True},
+                            "per_day": {"type": "array", "items": {"type": "object", "properties": {
+                                "date": {"type": "string"}, "count": {"type": "integer"}}}},
+                            "top_rules": {"type": "array", "items": {"type": "object", "properties": {
+                                "rule_name": {"type": "string"}, "count": {"type": "integer"}}}}}}}}},
+                        **_COMMON}}},
         "/api/v1/alerts/{alert_id}": {
             "get": {"tags": ["Alertes"], "summary": "Detail d'une alerte",
                     "parameters": [{"name": "alert_id", "in": "path", "required": True, "schema": {"type": "string"}}],

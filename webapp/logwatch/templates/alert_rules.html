@@ -2,7 +2,7 @@
 {% set nav_active = 'alerts' %}
 {% block title %}R&egrave;gles d'alerte{% endblock %}
 {% block breadcrumb %}
-<nav aria-label="Fil d'Ariane" class="lw-crumb mb-2">Accueil &rsaquo; Alertes &rsaquo; R&egrave;gles</nav>
+<nav aria-label="Fil d'Ariane" class="lw-crumb mb-2">Accueil &rsaquo; <a href="{{ url_for('pages.alerts_page') }}">Alertes</a> &rsaquo; R&egrave;gles</nav>
 {% endblock %}
 {% block content %}
 <div id="rules-root" data-csrf="{{ csrf_token() }}" data-can-edit="{{ 'yes' if can_edit else 'no' }}">

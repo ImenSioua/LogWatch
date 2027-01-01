@@ -23,7 +23,7 @@ NAV_ITEMS = (
     ("files", "Fichiers", "pages.files_page"),
     ("history", "Historique", "pages.history_page"),
     ("kibana", "Kibana", "pages.kibana_page"),
-    ("alerts", "Alertes", "pages.alert_rules_page"),
+    ("alerts", "Alertes", "pages.alerts_page"),
 )
 
 ROLE_LABELS = {"devops": "DevOps", "analyste": "Analyste", "admin": "Administrateur"}
@@ -119,7 +119,11 @@ def files_page():
 def history_page():
     return render_template("history.html")
 
-
+@bp.get("/alertes")
+@page_login_required
+def alerts_page():
+    return render_template("alerts.html", can_edit=g.user["role"] in UPLOAD_ROLES)
+    
 @bp.get("/alertes/regles")
 @page_login_required
 def alert_rules_page():

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% set nav_active = 'alerts' %}
+{% block title %}Alertes{% endblock %}
+{% block breadcrumb %}
+<nav aria-label="Fil d'Ariane" class="lw-crumb mb-2">Accueil &rsaquo; Alertes</nav>
+{% endblock %}
+{% block content %}
+<div id="alerts-root" data-csrf="{{ csrf_token() }}" data-can-edit="{{ 'yes' if can_edit else 'no' }}">
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+  <h1 class="h5 lw-section-title m-0">Dashboard des alertes</h1>
+  <a class="btn btn-outline-primary btn-sm" href="{{ url_for('pages.alert_rules_page') }}">G&eacute;rer les r&egrave;gles d'alerte</a>
+</div>
+<div id="alerts-error" class="alert alert-danger d-none" role="alert"></div>
+
+<section class="row g-3 mb-3" aria-label="Indicateurs">
+  <div class="col-6 col-lg-3"><div class="lw-kpi"><div class="lw-kpi-value" id="kpi-active">&hellip;</div><div class="lw-kpi-label">Alertes actives</div></div></div>
+  <div class="col-6 col-lg-3"><div class="lw-kpi"><div class="lw-kpi-value" id="kpi-total">&hellip;</div><div class="lw-kpi-label">Alertes (30 derniers jours)</div></div></div>
+  <div class="col-6 col-lg-3"><div class="lw-kpi"><div class="lw-kpi-value" id="kpi-resolved">&hellip;</div><div class="lw-kpi-label">Alertes r&eacute;solues</div></div></div>
+  <div class="col-6 col-lg-3"><div class="lw-kpi"><div class="lw-kpi-value" id="kpi-mttr">&hellip;</div><div class="lw-kpi-label">MTTR (temps moyen de r&eacute;solution)</div></div></div>
+</section>
+
+<h2 class="lw-section-title">Alertes actives <span class="small text-muted fw-normal">(mise &agrave; jour automatique toutes les 10 s)</span></h2>
+<div class="table-responsive mb-3">
+  <table class="table table-sm table-bordered align-middle mb-1">
+    <thead>
+      <tr>
+        <th scope="col">Gravit&eacute;</th>
+        <th scope="col">R&egrave;gle</th>
+        <th scope="col">Statut</th>
+        <th scope="col">Message</th>
+        <th scope="col">Occurrences</th>
+        <th scope="col">D&eacute;clench&eacute;e</th>
+        <th scope="col">Actions</th>
+      </tr>
+    </thead>
+    <tbody id="active-body"><tr><td colspan="7" class="text-muted text-center">Chargement&hellip;</td></tr></tbody>
+  </table>
+</div>
+
+<section class="row g-3 mb-3" aria-label="Statistiques">
+  <div class="col-12 col-lg-8">
+    <div class="lw-panel">
+      <h2 class="lw-panel-title">Nombre d'alertes par jour (14 derniers jours)</h2>
+      <div class="lw-chart" role="img" aria-label="Alertes par jour"><canvas id="chart-per-day"></canvas></div>
+    </div>
+  </div>
+  <div class="col-12 col-lg-4">
+    <div class="lw-panel">
+      <h2 class="lw-panel-title">Top 10 des alertes les plus fr&eacute;quentes</h2>
+      <table class="table table-sm mb-0">
+        <thead><tr><th scope="col">R&egrave;gle</th><th scope="col" class="text-end">Alertes</th></tr></thead>
+        <tbody id="top-body"><tr><td colspan="2" class="text-muted text-center">Chargement&hellip;</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+  <h2 class="lw-section-title m-0">Historique des alertes</h2>
+  <div class="d-flex align-items-center gap-2">
+    <label class="form-label m-0" for="history-status">Statut</label>
+    <select class="form-select form-select-sm w-auto" id="history-status">
+      <option value="all">Toutes</option>
+      <option value="open">Ouvertes</option>
+      <option value="acknowledged">Acquitt&eacute;es</option>
+      <option value="snoozed">Suspendues</option>
+      <option value="resolved">R&eacute;solues</option>
+    </select>
+  </div>
+</div>
+<div class="table-responsive">
+  <table class="table table-sm table-bordered align-middle mb-1">
+    <thead>
+      <tr>
+        <th scope="col">D&eacute;clench&eacute;e</th>
+        <th scope="col">R&egrave;gle</th>
+        <th scope="col">Gravit&eacute;</th>
+        <th scope="col">Statut</th>
+        <th scope="col">Acquitt&eacute;e par</th>
+        <th scope="col">Dur&eacute;e</th>
+      </tr>
+    </thead>
+    <tbody id="history-body"><tr><td colspan="6" class="text-muted text-center">Chargement&hellip;</td></tr></tbody>
+  </table>
+</div>
+<nav aria-label="Pagination de l'historique"><ul class="pagination pagination-sm mb-0 justify-content-end" id="pager"></ul></nav>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.js') }}"></script>
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>
+{% endblock %}
