@@ -19,6 +19,26 @@ window.LW = (function () {
     });
   }
 
+  // Requete avec corps JSON et jeton CSRF (POST, PATCH, DELETE) ; les erreurs de l'API deviennent des Error(message).
+  function sendJson(method, url, payload, csrf) {
+    var options = { method: method, credentials: "same-origin",
+      headers: { Accept: "application/json", "X-CSRFToken": csrf } };
+    if (payload !== undefined) {
+      options.headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(payload);
+    }
+    return fetch(url, options).then(function (resp) {
+      if (resp.status === 401) {
+        window.location.href = "/login?next=" + encodeURIComponent(window.location.pathname);
+        throw new Error("session expiree");
+      }
+      return resp.json().then(function (data) {
+        if (!resp.ok) { throw new Error(data.message || "Erreur " + resp.status); }
+        return data;
+      });
+    });
+  }
+
   function cell(text, className) {
     var td = document.createElement("td");
     td.textContent = text;
@@ -132,7 +152,7 @@ window.LW = (function () {
   }
 
   return {
-    getJson: getJson, cell: cell, formatDateTime: formatDateTime, emptyRow: emptyRow,
+    getJson: getJson, sendJson: sendJson, cell: cell, formatDateTime: formatDateTime, emptyRow: emptyRow,
     renderPager: renderPager, onPageClick: onPageClick, renderSortIndicators: renderSortIndicators,
     nextOrder: nextOrder, describeSearch: describeSearch, searchLink: searchLink
   };

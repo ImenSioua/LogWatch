@@ -162,3 +162,33 @@ def test_worker_wakes_expired_snoozes_only():
     status = {a["alert_id"]: a["status"] for a in alerts.docs}
     assert status == {"expired": "open", "running": "snoozed", "open1": "open"}
     assert alerts.docs[0]["snoozed_until"] is None
+
+    
+
+def test_stats_per_day_top_rules_and_mttr(app):
+    now = datetime.now(timezone.utc)
+    app.alerts.insert_one(make_alert("a1", "resolved", triggered_at=now - timedelta(hours=3),
+                                     resolved_at=now - timedelta(hours=3) + timedelta(minutes=30)))
+    app.alerts.insert_one(make_alert("a2", "resolved", triggered_at=now - timedelta(hours=2),
+                                     resolved_at=now - timedelta(hours=2) + timedelta(minutes=10)))
+    app.alerts.insert_one(make_alert("a3", "open", rule_id="r2", rule_name="Autre", triggered_at=now))
+    app.alerts.insert_one(make_alert("old", "resolved", triggered_at=now - timedelta(days=45),
+                                     resolved_at=now - timedelta(days=45)))
+    body = client_as(app, "analyste").get("/api/v1/alerts/stats").get_json()
+    assert body["active"] == 1 and body["total"] == 3 and body["resolved"] == 2  # l'alerte de 45 jours est hors periode
+    assert body["mttr_minutes"] == 20.0
+    assert len(body["per_day"]) == 14 and sum(d["count"] for d in body["per_day"]) >= 2
+    assert body["top_rules"][0] == {"rule_name": "Erreurs", "count": 2}
+    assert body["top_rules"][1] == {"rule_name": "Autre", "count": 1}
+
+
+def test_stats_without_alerts(app):
+    body = client_as(app).get("/api/v1/alerts/stats").get_json()
+    assert body["total"] == 0 and body["mttr_minutes"] is None and body["top_rules"] == []
+    assert app.test_client().get("/api/v1/alerts/stats").status_code == 401
+
+
+def test_naive_mongo_dates_get_a_utc_offset(app):
+    app.alerts.insert_one(make_alert(triggered_at=datetime(2026, 12, 31, 9, 0)))  # MongoDB rend des dates sans fuseau
+    body = client_as(app).get("/api/v1/alerts/a1").get_json()
+    assert body["triggered_at"] == "2026-12-31T09:00:00+00:00"

@@ -309,3 +309,27 @@ def test_alert_rules_page_is_read_only_for_analyste(app, client):
 
 def test_alert_rules_page_requires_login(client):
     assert client.get("/alertes/regles", headers=HTML).status_code == 302
+
+
+
+def test_alerts_dashboard_page_structure(client):
+    form_login(client)
+    r = client.get("/alertes")
+    page = r.data.decode()
+    assert r.status_code == 200
+    for needle in ('id="alerts-root"', 'id="active-body"', 'id="history-body"', 'id="chart-per-day"', 'id="top-body"',
+                   'id="kpi-mttr"', "Alertes actives", "Historique des alertes", "Top 10", "MTTR", "js/alerts.js",
+                   "/alertes/regles"):
+        assert needle in page, needle
+    assert "<script>" not in page
+    assert 'href="/alertes"' in client.get("/").data.decode()  # le menu pointe vers le dashboard
+
+
+def test_alerts_dashboard_is_read_only_for_analyste(app, client):
+    login_as(client, app, role="analyste")
+    assert 'data-can-edit="no"' in client.get("/alertes").data.decode()
+    assert client.get("/alertes", headers=HTML).status_code == 200
+
+
+def test_alerts_dashboard_requires_login(client):
+    assert client.get("/alertes", headers=HTML).status_code == 302

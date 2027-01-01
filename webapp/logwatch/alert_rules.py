@@ -154,7 +154,10 @@ def new_rule_document(data, created_by):
 def public_rule(doc):
     out = {k: v for k, v in doc.items() if k != "_id"}
     if out.get("created_at") is not None:
-        out["created_at"] = out["created_at"].isoformat()
+        created = out["created_at"]
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        out["created_at"] = created.isoformat()
     return out
 
 
