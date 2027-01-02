@@ -31,7 +31,7 @@ PLACEHOLDERS = ("rule_name", "description", "severity", "triggered_at", "window"
                 "search_link", "alerts_link", "samples")
 
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
-_EMAIL = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
+_EMAIL = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>.]+(?:\.[^@\s,;<>.]+)+$")  # les points separent les labels : pas de retour arriere
 
 
 class MailError(Exception):
@@ -65,6 +65,14 @@ def build_email(cfg, recipients, subject_template, body_template, values, chart_
     return message
 
 
+def _tls_context():
+    """Contexte TLS qui verifie le certificat du serveur et son nom (valeurs par defaut, rendues explicites)."""
+    context = ssl.create_default_context()
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    return context
+
+
 def send_email(cfg, message):
     host = cfg["SMTP_HOST"]
     if not host:
@@ -72,7 +80,7 @@ def send_email(cfg, message):
     try:
         with smtplib.SMTP(host, cfg["SMTP_PORT"], timeout=cfg["SMTP_TIMEOUT_S"]) as smtp:
             if cfg["SMTP_STARTTLS"]:
-                smtp.starttls(context=ssl.create_default_context())
+                smtp.starttls(context=_tls_context())
             if cfg["SMTP_USER"]:
                 smtp.login(cfg["SMTP_USER"], cfg["SMTP_PASSWORD"])
             smtp.send_message(message)
