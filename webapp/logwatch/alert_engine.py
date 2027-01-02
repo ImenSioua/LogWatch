@@ -111,3 +111,39 @@ def evaluate_rule(rule, es):
 
 def _fmt(number):
     return str(int(number)) if float(number).is_integer() else f"{number:.2f}"
+
+
+HISTOGRAM_BUCKETS = 12
+
+
+def histogram(rule, es, now_ms=None):
+    """Valeurs de la regle par tranche de temps, pour le graphique de l'email (LW-106).
+
+    Renvoie {"values": [...], "starts_ms": [...], "threshold": nombre ou None, "unit": texte}.
+    Fenetre de la regle, ou 7 fenetres pour l'anomalie (fenetre courante + 6 precedentes).
+    """
+    cond = rule["condition"]
+    minutes = WINDOWS[rule["window"]]
+    span = minutes * (ANOMALY_BASELINE_WINDOWS + 1) if cond["type"] == "anomaly" else minutes
+    filters = [{"range": {"@timestamp": {"gte": f"now-{span}m"}}}]
+    if rule.get("es_query"):
+        filters.append({"query_string": {"query": rule["es_query"], "default_field": "message",
+                                         "lenient": True}})
+    if cond["type"] == "pattern":
+        filters.append(_pattern_filter(cond["pattern"]))
+    interval_s = max(1, span * 60 // HISTOGRAM_BUCKETS)
+    hist = {"field": "@timestamp", "fixed_interval": f"{interval_s}s", "min_doc_count": 0,
+            "extended_bounds": {"min": f"now-{span}m", "max": "now"}}
+    metric = cond["type"] == "threshold" and cond["agg"] != "count"
+    aggs = {"h": {"date_histogram": hist}}
+    if metric:
+        aggs["h"]["aggs"] = {"v": {cond["agg"]: {"field": cond["field"]}}}
+    resp = es.search(index=LOGS_INDEX, query={"bool": {"filter": filters}}, size=0, aggs=aggs)
+    values, starts = [], []
+    for bucket in resp.get("aggregations", {}).get("h", {}).get("buckets", []):
+        values.append((bucket["v"]["value"] or 0) if metric else bucket["doc_count"])
+        starts.append(bucket["key"])
+    unit = f"{_AGG_LABELS[cond['agg']]} de {cond['field']}" if metric else "nombre de logs"
+    threshold = cond["threshold"] if cond["type"] == "threshold" else None
+    return {"values": values, "starts_ms": starts, "threshold": threshold, "unit": unit,
+            "interval_s": interval_s}

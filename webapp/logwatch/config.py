@@ -48,3 +48,14 @@ class Config:
     LOGIN_MAX_FAILURES = int(os.environ.get("LOGIN_MAX_FAILURES", "5"))     # echecs avant blocage
     LOGIN_LOCK_S = int(os.environ.get("LOGIN_LOCK_S", "900"))               # duree du blocage (15 min)
     COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false").lower() == "true"  # true derriere HTTPS
+
+    # Notifications par email (LW-106, LW-113) : aucun secret dans le code, tout vient de l'environnement
+    SMTP_HOST = os.environ.get("SMTP_HOST", "")                             # vide = envoi par email desactive
+    SMTP_PORT = int(os.environ.get("SMTP_PORT", "587"))
+    SMTP_USER = os.environ.get("SMTP_USER", "")
+    SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+    SMTP_STARTTLS = os.environ.get("SMTP_STARTTLS", "false").lower() == "true"  # true avec un vrai serveur SMTP
+    SMTP_FROM = os.environ.get("SMTP_FROM", "logwatch@logwatch.local")
+    SMTP_TIMEOUT_S = int(os.environ.get("SMTP_TIMEOUT_S", "10"))
+    ALERT_EMAIL_TO = os.environ.get("ALERT_EMAIL_TO", "")                   # destinataires par defaut (separes par des virgules)
+    APP_BASE_URL = os.environ.get("APP_BASE_URL", "http://localhost:8000").rstrip("/")  # liens places dans les emails

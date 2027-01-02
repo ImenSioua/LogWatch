@@ -151,6 +151,22 @@ SPEC = {
                          "schema": {"$ref": "#/components/schemas/AlertTestResult"}}}},
                          "400": _err("Requete Elasticsearch invalide (invalid_query)."),
                          "404": _err("Regle introuvable (rule_not_found)."), **_COMMON}}},
+        "/api/v1/alert-rules/{rule_id}/test-notification": {
+            "post": {"tags": ["Alertes"], "summary": "Envoyer une notification de test (devops, admin)",
+                     "description": ("Envoie tout de suite l'email de la regle (template, lien, graphique) sans creer "
+                                     "d'alerte. Permet de verifier la configuration SMTP."),
+                     "parameters": [{"name": "rule_id", "in": "path", "required": True, "schema": {"type": "string"}},
+                                    {"name": "X-CSRFToken", "in": "header", "required": True, "schema": {"type": "string"}}],
+                     "responses": {"200": {"description": "Resultat par canal (status : sent, failed ou skipped).",
+                                           "content": {"application/json": {"schema": {"type": "object", "properties": {
+                                               "notifications": {"type": "array", "items": {"type": "object", "properties": {
+                                                   "channel": {"type": "string"},
+                                                   "status": {"type": "string", "enum": ["sent", "failed", "skipped"]},
+                                                   "detail": {"type": "string"},
+                                                   "recipients": {"type": "array", "items": {"type": "string"}},
+                                                   "at": {"type": "string", "format": "date-time"}}}}}}}}},
+                         "400": _err("Aucun canal (no_channel) ou requete invalide (invalid_query)."),
+                         "404": _err("Regle introuvable (rule_not_found)."), **_COMMON}}},
         "/api/v1/alert-rules/{rule_id}": {
             "get": {"tags": ["Alertes"], "summary": "Detail d'une regle",
                     "parameters": [{"name": "rule_id", "in": "path", "required": True, "schema": {"type": "string"}}],
@@ -416,6 +432,13 @@ SPEC = {
             "es_query": {"type": "string", "description": "Requete Elasticsearch (query_string) optionnelle."},
             "cooldown_minutes": {"type": "integer", "default": 30},
             "channels": {"type": "array", "items": {"type": "string", "enum": ["email", "webhook"]}},
+            "email_recipients": {"type": "array", "maxItems": 10, "items": {"type": "string", "format": "email"},
+                                 "description": "Destinataires de l'email (sinon ALERT_EMAIL_TO)."},
+            "email_subject": {"type": "string", "maxLength": 200, "example": "[LogWatch] [{severity}] {rule_name}",
+                              "description": "Objet personnalise. Variables : {rule_name} {severity} {window} {value} {message}."},
+            "email_body": {"type": "string", "maxLength": 2000,
+                           "description": "Message personnalise. Variables : {rule_name} {description} {severity} "
+                                          "{triggered_at} {window} {value} {message} {search_link} {alerts_link} {samples}."},
             "enabled": {"type": "boolean", "default": True},
             "created_by": {"type": "string", "readOnly": True},
             "created_at": {"type": "string", "format": "date-time", "readOnly": True}}},

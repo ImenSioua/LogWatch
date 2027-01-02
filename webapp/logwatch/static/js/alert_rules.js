@@ -80,6 +80,9 @@
       var actions = document.createElement("td");
       actions.className = "text-nowrap";
       actions.appendChild(actionButton("Tester", function () { testSaved(rule); }, "btn-outline-secondary me-1"));
+      if (rule.channels.indexOf("email") >= 0) {
+        actions.appendChild(actionButton("Email test", function () { testEmail(rule); }, "btn-outline-secondary me-1"));
+      }
       actions.appendChild(actionButton(rule.enabled ? "D\u00e9sactiver" : "Activer", function () { toggle(rule); },
         "btn-outline-primary me-1"));
       actions.appendChild(actionButton("Supprimer", function () { remove(rule); }, "btn-outline-danger"));
@@ -117,6 +120,16 @@
       .catch(function (err) { show(el("list-error"), err.message); });
   }
 
+  function testEmail(rule) {
+    send("POST", "/api/v1/alert-rules/" + rule.rule_id + "/test-notification")
+      .then(function (res) {
+        show(el("list-error"), "");
+        var lines = res.notifications.map(function (n) { return n.channel + " : " + n.status + " (" + n.detail + ")"; });
+        window.alert(rule.name + "\n\n" + lines.join("\n"));
+      })
+      .catch(function (err) { show(el("list-error"), err.message); });
+  }
+
   if (!canEdit) { load(); return; }
 
   // ---------- formulaire ----------
@@ -128,9 +141,11 @@
       el("group-" + t).classList.toggle("d-none", t !== condType.value);
     });
     el("th-field-box").classList.toggle("d-none", el("th-agg").value === "count");
+    el("email-options").classList.toggle("d-none", !el("ch-email").checked);
   }
   condType.addEventListener("change", syncGroups);
   el("th-agg").addEventListener("change", syncGroups);
+  el("ch-email").addEventListener("change", syncGroups);
   form.addEventListener("reset", function () {
     window.setTimeout(function () { syncGroups(); show(el("rule-error"), ""); show(el("test-result"), ""); }, 0);
   });
@@ -155,7 +170,9 @@
       name: el("rule-name").value, description: el("rule-description").value,
       condition: buildCondition(), window: el("rule-window").value, severity: el("rule-severity").value,
       es_query: el("rule-query").value, cooldown_minutes: Number.parseInt(el("rule-cooldown").value, 10),
-      channels: channels, enabled: el("rule-enabled").checked
+      channels: channels, enabled: el("rule-enabled").checked,
+      email_recipients: el("rule-recipients").value.split(",").map(function (a) { return a.trim(); }).filter(Boolean),
+      email_subject: el("rule-subject").value, email_body: el("rule-body").value
     };
   }
 

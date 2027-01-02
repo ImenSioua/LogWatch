@@ -129,6 +129,25 @@
     </div>
   </div>
 
+  <div class="col-12 d-none" id="email-options">
+    <div class="row g-2">
+      <div class="col-12 col-md-6">
+        <label class="form-label" for="rule-recipients">Destinataires de l'email</label>
+        <input type="text" class="form-control" id="rule-recipients" maxlength="600" placeholder="ops@exemple.fr, dev@exemple.fr">
+        <div class="form-text">S&eacute;par&eacute;s par des virgules. Vide : adresse par d&eacute;faut du serveur (<code>ALERT_EMAIL_TO</code>).</div>
+      </div>
+      <div class="col-12 col-md-6">
+        <label class="form-label" for="rule-subject">Objet de l'email (optionnel)</label>
+        <input type="text" class="form-control" id="rule-subject" maxlength="200" placeholder="[LogWatch] [{severity}] {rule_name}">
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="rule-body">Message de l'email (optionnel)</label>
+        <textarea class="form-control" id="rule-body" rows="4" maxlength="2000" placeholder="Laisser vide pour utiliser le mod&egrave;le par d&eacute;faut."></textarea>
+        <div class="form-text">Variables : <code>{rule_name}</code> <code>{severity}</code> <code>{window}</code> <code>{value}</code> <code>{message}</code> <code>{triggered_at}</code> <code>{search_link}</code> <code>{alerts_link}</code> <code>{samples}</code>. Le graphique est toujours joint en PNG.</div>
+      </div>
+    </div>
+  </div>
+
   <div class="col-12">
     <div id="rule-error" class="alert alert-danger d-none" role="alert"></div>
     <output id="test-result" class="alert alert-info d-none" for="btn-test"></output>
