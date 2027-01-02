@@ -17,6 +17,8 @@ from redis.exceptions import RedisError
 from . import storage
 from .alert_engine import WINDOWS, InvalidQuery, evaluate_rule
 from .auth import ROLES, UPLOAD_ROLES, login_required, role_required
+from .mailer import is_valid_address
+from .notifier import notify
 from .search import es_client
 
 bp = Blueprint("alert_rules", __name__)
@@ -37,6 +39,9 @@ PATTERN_MAX = 200
 ES_QUERY_MAX = 500
 COOLDOWN_MAX = 1440  # minutes (24 h)
 DEFAULT_COOLDOWN = 30
+EMAIL_SUBJECT_MAX = 200
+EMAIL_BODY_MAX = 2000
+EMAIL_RECIPIENTS_MAX = 10
 
 
 class RuleError(Exception):
@@ -47,7 +52,7 @@ class RuleError(Exception):
 
 
 FIELD_LABELS = {"name": "nom de l'alerte", "description": "description", "es_query": "requete Elasticsearch",
-                "pattern": "pattern (regex)"}
+                "pattern": "pattern (regex)", "email_subject": "objet de l'email", "email_body": "message de l'email"}
 
 
 def _text(data, key, max_len, required=False, min_len=0):
@@ -118,6 +123,27 @@ def _channels(raw):
     return [c for c in CHANNELS if c in raw]  # sans doublon, ordre stable
 
 
+def _recipients(raw):
+    """Destinataires de l'email : liste (ou texte separe par des virgules) d'adresses valides."""
+    if raw in (None, ""):
+        return []
+    if isinstance(raw, str):
+        raw = [p for p in raw.replace(";", ",").split(",")]
+    if not isinstance(raw, list) or any(not isinstance(a, str) for a in raw):
+        raise RuleError("email_recipients doit etre une liste d'adresses email.")
+    addresses = []
+    for address in (a.strip() for a in raw):
+        if not address:
+            continue
+        if not is_valid_address(address):
+            raise RuleError(f"Adresse email invalide : {address[:60]}")
+        if address not in addresses:
+            addresses.append(address)
+    if len(addresses) > EMAIL_RECIPIENTS_MAX:
+        raise RuleError(f"Au plus {EMAIL_RECIPIENTS_MAX} destinataires par regle.")
+    return addresses
+
+
 def validate_rule(data):
     """Renvoie le document nettoye (sans identifiant ni auteur) ou leve RuleError."""
     window = data.get("window")
@@ -139,6 +165,9 @@ def validate_rule(data):
         "cooldown_minutes": _integer(data.get("cooldown_minutes", DEFAULT_COOLDOWN),
                                      "cooldown_minutes", 0, COOLDOWN_MAX),
         "channels": _channels(data.get("channels", [])),
+        "email_recipients": _recipients(data.get("email_recipients")),
+        "email_subject": _text(data, "email_subject", EMAIL_SUBJECT_MAX),
+        "email_body": _text(data, "email_body", EMAIL_BODY_MAX),
         "enabled": enabled,
     }
 
@@ -239,6 +268,29 @@ def test_saved_rule(rule_id):
     if rule is None:
         return _error("rule_not_found", "Regle introuvable.", 404)
     return _run_test(rule)
+
+
+@bp.post("/api/v1/alert-rules/<rule_id>/test-notification")
+@role_required(*WRITE_ROLES)
+@handle_errors
+def test_notification(rule_id):
+    """Envoie maintenant une notification de test (aucune alerte n'est creee) : verifie SMTP, template et lien."""
+    rule = find_rule(rule_id)
+    if rule is None:
+        return _error("rule_not_found", "Regle introuvable.", 404)
+    if not rule.get("channels"):
+        return _error("no_channel", "Cette regle n'a aucun canal de notification.", 400)
+    es = es_client().options(request_timeout=current_app.config["SEARCH_TIMEOUT_S"])
+    try:
+        result = evaluate_rule(rule, es)
+    except (BadRequestError, InvalidQuery):
+        return _error("invalid_query", "Requete Elasticsearch invalide : verifiez la syntaxe "
+                      "(ex. level:ERROR AND service:api) ou le motif (regex).", 400)
+    except (ApiError, TransportError):
+        log.error("Elasticsearch indisponible (test de notification)", exc_info=True)
+        return _error("service_unavailable", "Elasticsearch est indisponible, reessayez.", 503)
+    notifications = notify(current_app.config, rule, result, es, test=True)
+    return jsonify({"notifications": [{**n, "at": n["at"].isoformat()} for n in notifications]})
 
 
 @bp.get("/api/v1/alert-rules/<rule_id>")

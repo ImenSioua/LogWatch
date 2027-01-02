@@ -18,6 +18,7 @@ from .alert_engine import InvalidQuery, evaluate_rule
 from .clients import get_es, get_mongo, get_redis
 from .config import Config
 from .logging_config import setup_logging
+from .notifier import notify
 from .worker import _make_heartbeat
 
 log = logging.getLogger("logwatch.alert_worker")
@@ -61,7 +62,7 @@ def new_alert_document(rule, result, now):
     }
 
 
-def check_rule(rule, alerts, redis_client, es, now=None):
+def check_rule(rule, alerts, redis_client, es, now=None, cfg=None):
     """Evalue une regle. Retourne "skipped" (cooldown), "ok", "silenced" ou "triggered"."""
     now = now or datetime.now(timezone.utc)
     rule_id = rule["rule_id"]
@@ -83,6 +84,10 @@ def check_rule(rule, alerts, redis_client, es, now=None):
         redis_client.set(cooldown_key(rule_id), "1", ex=cooldown_s)
     log.info("Alerte declenchee", extra={"context": {
         "rule_id": rule_id, "rule": rule["name"], "severity": rule["severity"], "value": result["value"]}})
+    if cfg is not None:
+        notifications = notify(cfg, rule, result, es, now)
+        if notifications:
+            alerts.update_one({"alert_id": alert["alert_id"]}, {"$set": {"notifications": notifications}})
     return "triggered"
 
 
@@ -96,14 +101,14 @@ def unsnooze_expired(alerts, now):
     return count
 
 
-def run_cycle(rules, alerts, redis_client, es, now=None):
+def run_cycle(rules, alerts, redis_client, es, now=None, cfg=None):
     """Verifie toutes les regles actives. Une regle en erreur ne bloque pas les autres."""
     now = now or datetime.now(timezone.utc)
     unsnooze_expired(alerts, now)
     counts = {"triggered": 0, "silenced": 0, "ok": 0, "skipped": 0, "error": 0}
     for rule in list(rules.find({"enabled": True})):
         try:
-            counts[check_rule(rule, alerts, redis_client, es, now)] += 1
+            counts[check_rule(rule, alerts, redis_client, es, now, cfg)] += 1
         except InvalidQuery:
             counts["error"] += 1
             log.error("Regle invalide (requete ou regex)", extra={"context": {"rule_id": rule.get("rule_id")}})
@@ -129,7 +134,7 @@ def run_forever(cfg, rules, alerts, redis_client, es, stop=lambda: False, sleep=
     while not stop():
         heartbeat()
         try:
-            run_cycle(rules, alerts, redis_client, es)
+            run_cycle(rules, alerts, redis_client, es, cfg=cfg)
         except Exception:  # noqa: BLE001 - MongoDB ou Redis indisponible : on reessaie au tour suivant
             log.exception("Cycle d'alerting impossible, nouvelle tentative")
         _wait(cfg["ALERT_CHECK_INTERVAL_S"], heartbeat, sleep, stop)

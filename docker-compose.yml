@@ -126,6 +126,14 @@ services:
       - MONGO_HOST=mongodb
       - MONGO_USER=${MONGO_INITDB_ROOT_USERNAME}
       - MONGO_PASSWORD=${MONGO_INITDB_ROOT_PASSWORD}
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_STARTTLS=${SMTP_STARTTLS:-false}
+      - SMTP_FROM=${SMTP_FROM:-logwatch@logwatch.local}
+      - ALERT_EMAIL_TO=${ALERT_EMAIL_TO:-}
+      - APP_BASE_URL=${APP_BASE_URL:-http://localhost:8000}
     ports:
       - "8000:8000"
     volumes:
@@ -195,6 +203,14 @@ services:
       - MONGO_USER=${MONGO_INITDB_ROOT_USERNAME}
       - MONGO_PASSWORD=${MONGO_INITDB_ROOT_PASSWORD}
       - ALERT_CHECK_INTERVAL_S=${ALERT_CHECK_INTERVAL_S:-60}
+      - SMTP_HOST=${SMTP_HOST:-mailpit}
+      - SMTP_PORT=${SMTP_PORT:-1025}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_STARTTLS=${SMTP_STARTTLS:-false}
+      - SMTP_FROM=${SMTP_FROM:-logwatch@logwatch.local}
+      - ALERT_EMAIL_TO=${ALERT_EMAIL_TO:-}
+      - APP_BASE_URL=${APP_BASE_URL:-http://localhost:8000}
       - WORKER_HEARTBEAT_FILE=/run/logwatch/alert_worker_alive
     networks:
       - elk-net
@@ -212,6 +228,16 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+
+  # Serveur SMTP de test (LW-106) : recoit les emails d'alerte sans les envoyer ; boite de reception sur http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    container_name: mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks:
+      - elk-net
 
 networks:
   elk-net:
