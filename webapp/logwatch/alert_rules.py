@@ -128,7 +128,7 @@ def _recipients(raw):
     if raw in (None, ""):
         return []
     if isinstance(raw, str):
-        raw = [p for p in raw.replace(";", ",").split(",")]
+        raw = raw.replace(";", ",").split(",")
     if not isinstance(raw, list) or any(not isinstance(a, str) for a in raw):
         raise RuleError("email_recipients doit etre une liste d'adresses email.")
     addresses = []
@@ -287,7 +287,7 @@ def test_notification(rule_id):
         return _error("invalid_query", "Requete Elasticsearch invalide : verifiez la syntaxe "
                       "(ex. level:ERROR AND service:api) ou le motif (regex).", 400)
     except (ApiError, TransportError):
-        log.error("Elasticsearch indisponible (test de notification)", exc_info=True)
+        log.exception("Elasticsearch indisponible (test de notification)")
         return _error("service_unavailable", "Elasticsearch est indisponible, reessayez.", 503)
     notifications = notify(current_app.config, rule, result, es, test=True)
     return jsonify({"notifications": [{**n, "at": n["at"].isoformat()} for n in notifications]})

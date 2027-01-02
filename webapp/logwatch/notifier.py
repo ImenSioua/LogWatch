@@ -44,7 +44,7 @@ def build_chart(rule, es):
     """PNG de l'evolution de la regle ; None si Elasticsearch ne repond pas (l'email part quand meme)."""
     try:
         data = histogram(rule, es)
-    except Exception:  # noqa: BLE001 - le graphique est un plus, il ne doit pas empecher l'alerte
+    except Exception:  # le graphique est un plus : il ne doit jamais empecher l'alerte
         log.warning("Graphique d'alerte indisponible", exc_info=True)
         return None
     values, starts = data["values"], data["starts_ms"]
@@ -72,7 +72,7 @@ def notify_email(cfg, rule, result, es, now, test=False):
     try:
         send_email(cfg, message)
     except MailError as exc:
-        log.error("Email d'alerte non envoye", extra={"context": {"rule_id": rule["rule_id"], "error": str(exc)}})
+        log.exception("Email d'alerte non envoye", extra={"context": {"rule_id": rule["rule_id"], "error": str(exc)}})
         return _record("email", "failed", str(exc), recipients, now)
     log.info("Email d'alerte envoye", extra={"context": {"rule_id": rule["rule_id"], "to": len(recipients)}})
     return _record("email", "sent", "email envoye", recipients, now)

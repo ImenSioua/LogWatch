@@ -116,7 +116,7 @@ def _fmt(number):
 HISTOGRAM_BUCKETS = 12
 
 
-def histogram(rule, es, now_ms=None):
+def histogram(rule, es):
     """Valeurs de la regle par tranche de temps, pour le graphique de l'email (LW-106).
 
     Renvoie {"values": [...], "starts_ms": [...], "threshold": nombre ou None, "unit": texte}.
