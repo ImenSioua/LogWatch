@@ -9,7 +9,7 @@ from test_alert_engine import ScriptedES
 from logwatch import alert_worker, create_app, notifier
 from logwatch.alert_engine import histogram
 from logwatch.chart import render_chart
-from logwatch.mailer import MailError, build_email, fill, parse_addresses, send_email
+from logwatch.mailer import MailError, build_email, fill, is_valid_address, parse_addresses, send_email
 
 NOW = datetime(2026, 12, 31, 10, 0, tzinfo=timezone.utc)
 CFG = {"SMTP_HOST": "smtp.test", "SMTP_PORT": 25, "SMTP_USER": "", "SMTP_PASSWORD": "", "SMTP_STARTTLS": False,
@@ -27,14 +27,22 @@ def make_rule(**changes):
     return rule
 
 
-class FakeSMTP:
-    sent = []
-    fail = None
-    started_tls = False
-    logged_in = None
+class SmtpBox:
+    """Faux serveur SMTP : garde les emails envoyes et peut simuler une panne (un objet par test)."""
 
-    def __init__(self, host, port, timeout=None):
-        self.host, self.port = host, port
+    def __init__(self):
+        self.sent = []
+        self.fail = None
+        self.started_tls = False
+        self.logged_in = None
+
+    def connect(self, host, port, timeout=None):
+        return FakeConnection(self)
+
+
+class FakeConnection:
+    def __init__(self, box):
+        self.box = box
 
     def __enter__(self):
         return self
@@ -43,22 +51,22 @@ class FakeSMTP:
         return False
 
     def starttls(self, context=None):
-        FakeSMTP.started_tls = True
+        self.box.started_tls = True
 
     def login(self, user, password):
-        FakeSMTP.logged_in = (user, password)
+        self.box.logged_in = (user, password)
 
     def send_message(self, message):
-        if FakeSMTP.fail:
-            raise FakeSMTP.fail
-        FakeSMTP.sent.append(message)
+        if self.box.fail:
+            raise self.box.fail
+        self.box.sent.append(message)
 
 
 @pytest.fixture(autouse=True)
-def fake_smtp(monkeypatch):
-    FakeSMTP.sent, FakeSMTP.fail, FakeSMTP.started_tls, FakeSMTP.logged_in = [], None, False, None
-    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
-    return FakeSMTP
+def smtp(monkeypatch):
+    box = SmtpBox()
+    monkeypatch.setattr(smtplib, "SMTP", box.connect)
+    return box
 
 
 # ---------- graphique ----------
@@ -66,7 +74,9 @@ def fake_smtp(monkeypatch):
 def test_chart_is_a_valid_png():
     png = render_chart([1, 5, 0, 9], threshold=4, labels={0: "10:00", 3: "10:45"})
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
-    assert b"IHDR" in png and b"IDAT" in png and png.endswith(b"IEND\xaeB`\x82")
+    assert b"IHDR" in png
+    assert b"IDAT" in png
+    assert png.endswith(b"IEND\xaeB`\x82")
     idat = png[png.index(b"IDAT") + 4:png.index(b"IEND") - 8]
     assert len(zlib.decompress(idat)) == 300 * (1 + 640 * 3)
 
@@ -96,9 +106,12 @@ class HistES:
 def test_histogram_counts_logs_per_bucket():
     es = HistES([2, 0, 5])
     data = histogram(make_rule(), es)
-    assert data["values"] == [2, 0, 5] and data["threshold"] == 5 and data["unit"] == "nombre de logs"
+    assert data["values"] == [2, 0, 5]
+    assert data["threshold"] == 5
+    assert data["unit"] == "nombre de logs"
     hist = es.kwargs["aggs"]["h"]["date_histogram"]
-    assert hist["fixed_interval"] == "75s" and hist["min_doc_count"] == 0  # 15 min / 12 tranches
+    assert hist["fixed_interval"] == "75s"  # 15 min / 12 tranches
+    assert hist["min_doc_count"] == 0
     assert es.kwargs["query"]["bool"]["filter"][1]["query_string"]["query"] == "level:ERROR"
 
 
@@ -106,7 +119,8 @@ def test_histogram_uses_the_metric_of_a_numeric_threshold():
     rule = make_rule(condition={"type": "threshold", "agg": "avg", "field": "response_time_ms",
                                 "operator": ">", "threshold": 3000})
     data = histogram(rule, HistES([3, 4], metric=[1200.0, None]))
-    assert data["values"] == [1200.0, 0] and data["unit"] == "moyenne de response_time_ms"
+    assert data["values"] == [1200.0, 0]
+    assert data["unit"] == "moyenne de response_time_ms"
 
 
 def test_histogram_anomaly_covers_seven_windows_and_has_no_threshold():
@@ -127,21 +141,42 @@ def test_parse_addresses_ignores_invalid_ones():
     assert parse_addresses("") == []
 
 
+@pytest.mark.parametrize("address", ["a@x.fr", "prenom.nom@sous.domaine.example.com", "a+tag@x.io"])
+def test_valid_addresses(address):
+    assert is_valid_address(address)
+
+
+@pytest.mark.parametrize("address", ["", "sans-arobase", "a@b", "a@@b.fr", "a b@x.fr", "a@x..fr", "a@.fr",
+                                     "a@x.fr.", "a@" + "b" * 300 + ".fr"])
+def test_invalid_addresses(address):
+    assert not is_valid_address(address)
+
+
+def test_address_check_stays_fast_on_hostile_input():
+    assert not is_valid_address("a@" + "b." * 120 + " x")
+
+
 def test_build_email_default_template_and_attachment():
     values = notifier.template_values(CFG, make_rule(), RESULT, NOW)
     message = build_email(CFG, ["ops@test.fr"], None, None, values, b"PNGDATA")
-    assert message["Subject"] == "[LogWatch] [High] Erreurs" and message["To"] == "ops@test.fr"
+    assert message["Subject"] == "[LogWatch] [High] Erreurs"
+    assert message["To"] == "ops@test.fr"
     body = message.get_body().get_content()
-    assert "Erreurs" in body and "7 logs dans la fenetre" in body and "/resultats?" in body
-    assert "boom" in body and "31/12/2026 10:00:00 UTC" in body
+    assert "Erreurs" in body
+    assert "7 logs dans la fenetre" in body
+    assert "/resultats?" in body
+    assert "boom" in body
+    assert "31/12/2026 10:00:00 UTC" in body
     attachment = next(message.iter_attachments())
-    assert attachment.get_content_type() == "image/png" and attachment.get_filename() == "graphique-alerte.png"
+    assert attachment.get_content_type() == "image/png"
+    assert attachment.get_filename() == "graphique-alerte.png"
 
 
 def test_build_email_custom_template_and_subject_on_one_line():
     values = {"rule_name": "A\r\nBcc: x@evil.fr", "severity": "Low"}
     message = build_email(CFG, ["a@b.fr"], "{severity} - {rule_name}", "Regle {rule_name}", values)
-    assert "\n" not in message["Subject"] and "\r" not in message["Subject"]
+    assert "\n" not in message["Subject"]
+    assert "\r" not in message["Subject"]
     assert message.get_body().get_content().startswith("Regle A")
     assert list(message.iter_attachments()) == []
 
@@ -149,17 +184,27 @@ def test_build_email_custom_template_and_subject_on_one_line():
 def test_search_link_points_to_the_results_page_with_the_rule_query():
     link = notifier.search_link(CFG, make_rule(), NOW)
     assert link.startswith("http://app:8000/resultats?")
-    assert "q=level%3AERROR" in link and "date_from=2026-12-31T09%3A45%3A00Z" in link
+    assert "q=level%3AERROR" in link
+    assert "date_from=2026-12-31T09%3A45%3A00Z" in link
     assert "date_to=2026-12-31T10%3A00%3A00Z" in link
     assert "q=" not in notifier.search_link(CFG, make_rule(es_query=""), NOW)
 
 
 # ---------- envoi SMTP ----------
 
-def test_send_email_uses_starttls_and_login_when_configured():
+def test_send_email_uses_starttls_and_login_when_configured(smtp):
     cfg = {**CFG, "SMTP_STARTTLS": True, "SMTP_USER": "u", "SMTP_PASSWORD": "p"}
     send_email(cfg, build_email(cfg, ["a@b.fr"], None, None, {}))
-    assert FakeSMTP.started_tls and FakeSMTP.logged_in == ("u", "p") and len(FakeSMTP.sent) == 1
+    assert smtp.started_tls
+    assert smtp.logged_in == ("u", "p")
+    assert len(smtp.sent) == 1
+
+
+def test_tls_context_verifies_the_server_certificate():
+    from logwatch.mailer import _tls_context
+    context = _tls_context()
+    assert context.verify_mode.name == "CERT_REQUIRED"
+    assert context.check_hostname is True
 
 
 def test_send_email_without_smtp_host_fails_clearly():
@@ -167,26 +212,28 @@ def test_send_email_without_smtp_host_fails_clearly():
         send_email({**CFG, "SMTP_HOST": ""}, build_email(CFG, ["a@b.fr"], None, None, {}))
 
 
-def test_send_email_smtp_and_network_errors_become_mailerror():
-    for error in (smtplib.SMTPRecipientsRefused({}), ConnectionRefusedError()):
-        FakeSMTP.fail = error
-        with pytest.raises(MailError):
-            send_email(CFG, build_email(CFG, ["a@b.fr"], None, None, {}))
+@pytest.mark.parametrize("error", [smtplib.SMTPRecipientsRefused({}), ConnectionRefusedError()])
+def test_send_email_smtp_and_network_errors_become_mailerror(smtp, error):
+    smtp.fail = error
+    with pytest.raises(MailError):
+        send_email(CFG, build_email(CFG, ["a@b.fr"], None, None, {}))
 
 
 # ---------- notification d'une alerte ----------
 
-def test_notify_sends_the_email_with_the_chart():
+def test_notify_sends_the_email_with_the_chart(smtp):
     records = notifier.notify(CFG, make_rule(), RESULT, HistES([1, 2, 3]), NOW)
-    assert records[0]["status"] == "sent" and records[0]["recipients"] == ["ops@test.fr"]
-    assert len(list(FakeSMTP.sent[0].iter_attachments())) == 1
+    assert records[0]["status"] == "sent"
+    assert records[0]["recipients"] == ["ops@test.fr"]
+    assert len(list(smtp.sent[0].iter_attachments())) == 1
 
 
-def test_notify_still_sends_when_the_chart_cannot_be_built():
+def test_notify_still_sends_when_the_chart_cannot_be_built(smtp):
     es = ScriptedES()
     es.fail = RuntimeError("es down")
     records = notifier.notify(CFG, make_rule(), RESULT, es, NOW)
-    assert records[0]["status"] == "sent" and list(FakeSMTP.sent[0].iter_attachments()) == []
+    assert records[0]["status"] == "sent"
+    assert list(smtp.sent[0].iter_attachments()) == []
 
 
 def test_notify_uses_the_default_recipient_when_the_rule_has_none():
@@ -195,53 +242,56 @@ def test_notify_uses_the_default_recipient_when_the_rule_has_none():
     assert records[0]["recipients"] == ["astreinte@test.fr"]
 
 
-def test_notify_without_any_recipient_is_skipped():
+def test_notify_without_any_recipient_is_skipped(smtp):
     records = notifier.notify(CFG, make_rule(email_recipients=[]), RESULT, HistES([1]), NOW)
-    assert records[0]["status"] == "skipped" and FakeSMTP.sent == []
+    assert records[0]["status"] == "skipped"
+    assert smtp.sent == []
 
 
-def test_notify_records_a_smtp_failure():
-    FakeSMTP.fail = ConnectionRefusedError()
+def test_notify_records_a_smtp_failure(smtp):
+    smtp.fail = ConnectionRefusedError()
     records = notifier.notify(CFG, make_rule(), RESULT, HistES([1]), NOW)
-    assert records[0]["status"] == "failed" and "ConnectionRefusedError" in records[0]["detail"]
+    assert records[0]["status"] == "failed"
+    assert "ConnectionRefusedError" in records[0]["detail"]
 
 
-def test_notify_ignores_rules_without_email_channel():
+def test_notify_ignores_rules_without_email_channel(smtp):
     assert notifier.notify(CFG, make_rule(channels=[]), RESULT, HistES([1]), NOW) == []
     assert notifier.notify(CFG, make_rule(channels=["webhook"]), RESULT, HistES([1]), NOW) == []
-    assert FakeSMTP.sent == []
+    assert smtp.sent == []
 
 
-def test_test_notification_prefixes_the_subject():
+def test_test_notification_prefixes_the_subject(smtp):
     notifier.notify(CFG, make_rule(), RESULT, HistES([1]), NOW, test=True)
-    assert FakeSMTP.sent[0]["Subject"] == "[TEST] [LogWatch] [High] Erreurs"
+    assert smtp.sent[0]["Subject"] == "[TEST] [LogWatch] [High] Erreurs"
 
 
 # ---------- worker ----------
 
-def test_worker_notifies_once_and_stores_the_result_in_the_alert():
+def test_worker_notifies_once_and_stores_the_result_in_the_alert(smtp):
     alerts, redis = FakeCollection(), FakeRedis()
     es = ScriptedES([9])
     assert alert_worker.check_rule(make_rule(), alerts, redis, es, NOW, CFG) == "triggered"
-    assert len(FakeSMTP.sent) == 1
+    assert len(smtp.sent) == 1
     assert alerts.docs[0]["notifications"][0]["status"] == "sent"
     # incident encore ouvert : silencing, aucun nouvel email
     redis.values.clear()
     assert alert_worker.check_rule(make_rule(), alerts, redis, es, NOW, CFG) == "silenced"
-    assert len(FakeSMTP.sent) == 1
+    assert len(smtp.sent) == 1
 
 
-def test_worker_keeps_the_alert_when_the_email_fails():
-    FakeSMTP.fail = ConnectionRefusedError()
+def test_worker_keeps_the_alert_when_the_email_fails(smtp):
+    smtp.fail = ConnectionRefusedError()
     alerts, redis = FakeCollection(), FakeRedis()
     assert alert_worker.check_rule(make_rule(), alerts, redis, ScriptedES([9]), NOW, CFG) == "triggered"
-    assert alerts.docs[0]["status"] == "open" and alerts.docs[0]["notifications"][0]["status"] == "failed"
+    assert alerts.docs[0]["status"] == "open"
+    assert alerts.docs[0]["notifications"][0]["status"] == "failed"
 
 
-def test_worker_without_cfg_does_not_notify():
+def test_worker_without_cfg_does_not_notify(smtp):
     alerts, redis = FakeCollection(), FakeRedis()
     alert_worker.check_rule(make_rule(), alerts, redis, ScriptedES([9]), NOW)
-    assert FakeSMTP.sent == []
+    assert smtp.sent == []
 
 
 # ---------- API ----------
@@ -249,8 +299,7 @@ def test_worker_without_cfg_does_not_notify():
 @pytest.fixture
 def app(tmp_path):
     app = create_app({"TESTING": True, "SECRET_KEY": "t", "WTF_CSRF_ENABLED": False,
-                      "UPLOAD_DIR": str(tmp_path / "up"), **{k: v for k, v in CFG.items()}},
-                     run_startup_checks=False)
+                      "UPLOAD_DIR": str(tmp_path / "up"), **CFG}, run_startup_checks=False)
     attach_fakes(app)
     return app
 
@@ -263,8 +312,10 @@ def test_rule_accepts_and_cleans_the_email_settings(app):
         "channels": ["email"], "email_recipients": "a@x.fr, b@y.fr, a@x.fr", "email_subject": "Objet {rule_name}",
         "email_body": "Bonjour {message}"})
     body = res.get_json()
-    assert res.status_code == 201 and body["email_recipients"] == ["a@x.fr", "b@y.fr"]
-    assert body["email_subject"] == "Objet {rule_name}" and body["email_body"] == "Bonjour {message}"
+    assert res.status_code == 201
+    assert body["email_recipients"] == ["a@x.fr", "b@y.fr"]
+    assert body["email_subject"] == "Objet {rule_name}"
+    assert body["email_body"] == "Bonjour {message}"
 
 
 @pytest.mark.parametrize("changes", [{"email_recipients": ["pas-une-adresse"]}, {"email_recipients": [1]},
@@ -275,10 +326,11 @@ def test_rule_rejects_invalid_email_settings(app, changes):
     login_as(client, app)
     res = client.post("/api/v1/alert-rules", json={
         "name": "Regle email", "condition": {"type": "absence"}, "window": "5m", "severity": "Low", **changes})
-    assert res.status_code == 400 and res.get_json()["error"] == "invalid_rule"
+    assert res.status_code == 400
+    assert res.get_json()["error"] == "invalid_rule"
 
 
-def test_test_notification_sends_an_email_without_creating_an_alert(app, monkeypatch):
+def test_test_notification_sends_an_email_without_creating_an_alert(app, monkeypatch, smtp):
     rule = make_rule(condition={"type": "absence"}, es_query="")
     app.extensions["alert_rules_collection"].insert_one(rule)
     monkeypatch.setattr("logwatch.alert_rules.es_client", lambda: ScriptedES([0]))
@@ -287,7 +339,7 @@ def test_test_notification_sends_an_email_without_creating_an_alert(app, monkeyp
     res = client.post("/api/v1/alert-rules/r1/test-notification")
     assert res.status_code == 200
     assert res.get_json()["notifications"][0]["status"] == "sent"
-    assert FakeSMTP.sent[0]["Subject"].startswith("[TEST]")
+    assert smtp.sent[0]["Subject"].startswith("[TEST]")
     assert app.extensions["alerts_collection"].docs == []
 
 
@@ -298,7 +350,8 @@ def test_test_notification_errors(app, monkeypatch):
     assert client.post("/api/v1/alert-rules/inconnue/test-notification").status_code == 404
     app.extensions["alert_rules_collection"].insert_one(make_rule(channels=[]))
     res = client.post("/api/v1/alert-rules/r1/test-notification")
-    assert res.status_code == 400 and res.get_json()["error"] == "no_channel"
+    assert res.status_code == 400
+    assert res.get_json()["error"] == "no_channel"
 
 
 def test_test_notification_is_forbidden_for_analyste(app):
